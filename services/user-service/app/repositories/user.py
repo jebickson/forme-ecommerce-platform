@@ -1,9 +1,10 @@
 import uuid
+from datetime import UTC, datetime
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models import User
+from app.models import User, UserOutboxEvent
 from app.schemas import UserRegister, UserUpdate
 
 
@@ -21,6 +22,23 @@ class UserRepository:
         self.session.add(user)
         await self.session.flush()  # sends INSERT but doesn't commit yet
         await self.session.refresh(user)  # loads generated fields (id, created_at)
+        event_id = uuid.uuid4()
+        self.session.add(
+            UserOutboxEvent(
+                id=event_id,
+                event_key=f"user.registered:{user.id}",
+                event_type="account.registered.v1",
+                payload={
+                    "event_id": str(event_id),
+                    "event_type": "account.registered.v1",
+                    "user_id": str(user.id),
+                    "email": user.email,
+                    "first_name": user.first_name,
+                    "last_name": user.last_name,
+                    "occurred_at": datetime.now(UTC).isoformat(),
+                },
+            )
+        )
         return user
 
     async def get_by_id(self, user_id: uuid.UUID) -> User | None:

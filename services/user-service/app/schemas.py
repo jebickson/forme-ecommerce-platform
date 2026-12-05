@@ -3,7 +3,6 @@ from datetime import datetime
 
 from pydantic import BaseModel, EmailStr, Field, field_validator
 
-
 # ─── Base ────────────────────────────────────────────────────────────────────
 
 class UserBase(BaseModel):
@@ -45,6 +44,14 @@ class UserResponse(UserBase):
     is_verified: bool
     created_at: datetime
     updated_at: datetime
+
+    model_config = {"from_attributes": True}
+
+
+class UserContactResponse(BaseModel):
+    email: EmailStr
+    first_name: str
+    last_name: str
 
     model_config = {"from_attributes": True}
 

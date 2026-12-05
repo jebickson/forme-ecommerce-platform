@@ -82,6 +82,22 @@ services:
       timeout: 5s
       retries: 5
 
+  postgres-notifications:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: notifications_db
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
+    ports:
+      - "5437:5432"
+    volumes:
+      - postgres_notifications_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
   # ─── Redis ───────────────────────────────────────────────
 
   redis:
@@ -101,15 +117,34 @@ services:
   rabbitmq:
     image: rabbitmq:3.13-management-alpine
     environment:
-      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER:-guest}
-      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:-guest}
+      RABBITMQ_APP_USER: ${RABBITMQ_APP_USER:-forme}
+      RABBITMQ_APP_PASSWORD: ${RABBITMQ_APP_PASSWORD:-${RABBITMQ_PASSWORD:-guest}}
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_APP_USER:-forme}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_APP_PASSWORD:-${RABBITMQ_PASSWORD:-guest}}
+    command:
+      - /bin/sh
+      - -ec
+      - |
+        rabbitmq-server &
+        rabbit_pid=$$!
+        trap 'kill -TERM "$$rabbit_pid" 2>/dev/null || true; wait "$$rabbit_pid" || true' TERM INT
+        until rabbitmq-diagnostics -q ping >/dev/null 2>&1; do
+          kill -0 "$$rabbit_pid"
+          sleep 2
+        done
+        rabbitmqctl await_startup
+        rabbitmqctl change_password "$$RABBITMQ_APP_USER" "$$RABBITMQ_APP_PASSWORD"
+        rabbitmqctl set_user_tags "$$RABBITMQ_APP_USER" delivery
+        rabbitmqctl set_permissions -p / "$$RABBITMQ_APP_USER" '^(forme\.(payment\.events|payment\.completed\.v1|events|notification\..*))$$' '^(forme\.(payment\.events|payment\.completed\.v1|events|notification\..*))$$' '^(forme\.(payment\.events|payment\.completed\.v1|events|notification\..*))$$'
+        touch /tmp/rabbitmq-app-configured
+        wait "$$rabbit_pid"
     ports:
       - "5672:5672"    # AMQP protocol
       - "15672:15672"  # Management UI
     volumes:
       - rabbitmq_data:/var/lib/rabbitmq
     healthcheck:
-      test: ["CMD", "rabbitmq-diagnostics", "ping"]
+      test: ["CMD-SHELL", "test -f /tmp/rabbitmq-app-configured && rabbitmq-diagnostics -q ping && rabbitmqctl list_user_permissions \"$${RABBITMQ_APP_USER}\" >/dev/null 2>&1"]
       interval: 10s
       timeout: 10s
       retries: 5
@@ -126,6 +161,11 @@ services:
       DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres}@postgres-users:5432/users_db
       REDIS_URL: redis://redis:6379
       SECRET_KEY: ${SECRET_KEY:-local-dev-secret-key}
+      USER_SERVICE_TOKEN: ${USER_SERVICE_TOKEN:-local-dev-user-service-token}
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_PORT: 5672
+      RABBITMQ_USER: ${RABBITMQ_APP_USER:-forme}
+      RABBITMQ_PASSWORD: ${RABBITMQ_APP_PASSWORD:-${RABBITMQ_PASSWORD:-guest}}
       DEBUG: "true"
     depends_on:
       postgres-users:
@@ -139,12 +179,214 @@ services:
       retries: 3
       start_period: 10s
 
+  product-service:
+    build:
+      context: ./services/product-service
+      dockerfile: Dockerfile
+    ports:
+      - "8002:8002"
+    environment:
+      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres}@postgres-products:5432/products_db
+      SECRET_KEY: ${SECRET_KEY:-local-dev-secret-key}
+      ALGORITHM: ${ALGORITHM:-HS256}
+      ADMIN_USER_IDS: ${ADMIN_USER_IDS:-}
+      INTERNAL_SERVICE_TOKEN: ${INTERNAL_SERVICE_TOKEN:-local-dev-internal-token}
+      DEBUG: "false"
+    depends_on:
+      postgres-products:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8002/health', timeout=3)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+
+  cart-service:
+    build:
+      context: ./services/cart-service
+      dockerfile: Dockerfile
+    ports:
+      - "8003:8003"
+    environment:
+      REDIS_URL: redis://redis:6379/1
+      PRODUCT_SERVICE_URL: http://product-service:8002
+      SECRET_KEY: ${SECRET_KEY:-local-dev-secret-key}
+      ALGORITHM: ${ALGORITHM:-HS256}
+      CART_KEY_PREFIX: forme:cart:v1
+      CART_TTL_SECONDS: 2592000
+    depends_on:
+      redis:
+        condition: service_healthy
+      product-service:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8003/health', timeout=3)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+
+  order-service:
+    build:
+      context: ./services/order-service
+      dockerfile: Dockerfile
+    ports:
+      - "8004:8004"
+    environment:
+      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres}@postgres-orders:5432/orders_db
+      SECRET_KEY: ${SECRET_KEY:-local-dev-secret-key}
+      ALGORITHM: ${ALGORITHM:-HS256}
+      PRODUCT_SERVICE_URL: http://product-service:8002
+      CART_SERVICE_URL: http://cart-service:8003
+      INTERNAL_SERVICE_TOKEN: ${INTERNAL_SERVICE_TOKEN:-local-dev-internal-token}
+      PAYMENT_SERVICE_TOKEN: ${PAYMENT_SERVICE_TOKEN:-local-dev-payment-token}
+      RESERVATION_TTL_SECONDS: 900
+      RECONCILE_INTERVAL_SECONDS: 20
+      REQUEST_CONNECT_TIMEOUT: 1.5
+      REQUEST_READ_TIMEOUT: 5
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_PORT: 5672
+      RABBITMQ_USER: ${RABBITMQ_APP_USER:-forme}
+      RABBITMQ_PASSWORD: ${RABBITMQ_APP_PASSWORD:-${RABBITMQ_PASSWORD:-guest}}
+    depends_on:
+      postgres-orders:
+        condition: service_healthy
+      product-service:
+        condition: service_healthy
+      cart-service:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8004/health', timeout=3)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+
+  payment-service:
+    build:
+      context: ./services/payment-service
+      dockerfile: Dockerfile
+    ports:
+      - "8005:8005"
+    environment:
+      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres}@postgres-payments:5432/payments_db
+      SECRET_KEY: ${SECRET_KEY:-local-dev-secret-key}
+      ALGORITHM: ${ALGORITHM:-HS256}
+      ORDER_SERVICE_URL: http://order-service:8004
+      PAYMENT_SERVICE_TOKEN: ${PAYMENT_SERVICE_TOKEN:-local-dev-payment-token}
+      RAZORPAY_KEY_ID: ${RAZORPAY_KEY_ID:?Set RAZORPAY_KEY_ID to an rzp_test_ key}
+      RAZORPAY_KEY_SECRET: ${RAZORPAY_KEY_SECRET:?Set RAZORPAY_KEY_SECRET to a Test Mode secret}
+      RAZORPAY_WEBHOOK_SECRET: ${RAZORPAY_WEBHOOK_SECRET:-}
+      REQUEST_CONNECT_TIMEOUT: 1.5
+      REQUEST_READ_TIMEOUT: 5
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_PORT: 5672
+      RABBITMQ_USER: ${RABBITMQ_APP_USER:-forme}
+      RABBITMQ_PASSWORD: ${RABBITMQ_APP_PASSWORD:-${RABBITMQ_PASSWORD:-guest}}
+    depends_on:
+      postgres-payments:
+        condition: service_healthy
+      order-service:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8005/health', timeout=3)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+
+  delivery-service:
+    build:
+      context: ./services/delivery-service
+      dockerfile: Dockerfile
+    ports:
+      - "8006:8006"
+    environment:
+      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres}@postgres-delivery:5432/delivery_db
+      SECRET_KEY: ${SECRET_KEY:-local-dev-secret-key}
+      ALGORITHM: ${ALGORITHM:-HS256}
+      ADMIN_USER_IDS: ${ADMIN_USER_IDS:-}
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_PORT: 5672
+      RABBITMQ_USER: ${RABBITMQ_APP_USER:-forme}
+      RABBITMQ_PASSWORD: ${RABBITMQ_APP_PASSWORD:-${RABBITMQ_PASSWORD:-guest}}
+      PAYMENT_EVENT_QUEUE: forme.payment.completed.v1
+      DOMAIN_EVENT_EXCHANGE: forme.events
+      REQUEST_CONNECT_TIMEOUT: 1.5
+      REQUEST_READ_TIMEOUT: 5
+    depends_on:
+      postgres-delivery:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8006/health', timeout=3)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+
+  mailpit:
+    image: axllent/mailpit:latest
+    command: ["--smtp", "0.0.0.0:1025", "--listen", "0.0.0.0:8025"]
+    ports:
+      - "1025:1025"
+      - "8025:8025"
+
+  notification-service:
+    build:
+      context: ./services/notification-service
+      dockerfile: Dockerfile
+    ports:
+      - "8007:8007"
+    environment:
+      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres}@postgres-notifications:5432/notifications_db
+      SECRET_KEY: ${SECRET_KEY:-local-dev-secret-key}
+      ALGORITHM: ${ALGORITHM:-HS256}
+      USER_SERVICE_URL: http://user-service:8001
+      USER_SERVICE_TOKEN: ${USER_SERVICE_TOKEN:-local-dev-user-service-token}
+      STOREFRONT_URL: http://localhost:3000
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_PORT: 5672
+      RABBITMQ_USER: ${RABBITMQ_APP_USER:-forme}
+      RABBITMQ_PASSWORD: ${RABBITMQ_APP_PASSWORD:-${RABBITMQ_PASSWORD:-guest}}
+      DOMAIN_EVENT_EXCHANGE: forme.events
+      SMTP_HOST: ${SMTP_HOST-mailpit}
+      SMTP_PORT: ${SMTP_PORT:-1025}
+      SMTP_USERNAME: ${SMTP_USERNAME:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      SMTP_USE_TLS: ${SMTP_USE_TLS:-false}
+      SMTP_STARTTLS: ${SMTP_STARTTLS:-false}
+      EMAIL_FROM: ${EMAIL_FROM:-hello@forme.local}
+      EMAIL_FROM_NAME: ${EMAIL_FROM_NAME:-Forme}
+    depends_on:
+      postgres-notifications:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+      mailpit:
+        condition: service_started
+      user-service:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8007/health', timeout=3)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+
 volumes:
   postgres_users_data:
   postgres_products_data:
   postgres_orders_data:
   postgres_payments_data:
   postgres_delivery_data:
+  postgres_notifications_data:
   redis_data:
   rabbitmq_data:
 

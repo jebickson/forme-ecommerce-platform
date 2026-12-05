@@ -229,3 +229,31 @@ class TestGetUserEndpoint:
             headers={"Authorization": f"Bearer {token}"},
         )
         assert response.status_code == 404
+
+
+class TestInternalContactEndpoint:
+    async def test_contact_endpoint_requires_service_token(
+        self,
+        client: AsyncClient,
+    ):
+        register = await client.post("/auth/register", json={
+            "email": "internal-contact@example.com",
+            "first_name": "Asha",
+            "last_name": "Rao",
+            "password": "SecurePass1",
+        })
+        user_id = register.json()["id"]
+
+        rejected = await client.get(f"/internal/users/{user_id}/contact")
+        allowed = await client.get(
+            f"/internal/users/{user_id}/contact",
+            headers={"X-Internal-Service-Token": "local-dev-user-service-token"},
+        )
+
+        assert rejected.status_code == 401
+        assert allowed.status_code == 200
+        assert allowed.json() == {
+            "email": "internal-contact@example.com",
+            "first_name": "Asha",
+            "last_name": "Rao",
+        }

@@ -1,0 +1,78 @@
+import asyncio
+import logging
+from contextlib import asynccontextmanager, suppress
+from typing import Annotated
+
+from fastapi import Depends, FastAPI, HTTPException, status
+from sqlalchemy import text
+from sqlalchemy.exc import SQLAlchemyError
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.clients import UserContactClient
+from app.consumer import NotificationEventConsumer
+from app.database import engine, get_db
+from app.email import EmailSender
+from app.routers import router
+
+logger = logging.getLogger(__name__)
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    contacts = UserContactClient()
+    consumer = NotificationEventConsumer(contacts, EmailSender())
+    app.state.notification_consumer = consumer
+    task = asyncio.create_task(consumer.run())
+    try:
+        yield
+    finally:
+        task.cancel()
+        with suppress(asyncio.CancelledError):
+            await task
+        await consumer.close()
+        await contacts.close()
+        await engine.dispose()
+
+
+app = FastAPI(
+    title="Notification Service",
+    description=(
+        "Event-driven customer in-app notifications and email delivery with "
+        "idempotent persistence, bounded retries, and dead-letter handling."
+    ),
+    version="1.0.0",
+    lifespan=lifespan,
+)
+app.include_router(router)
+
+
+@app.get("/health", tags=["Health"])
+async def health_check(
+    session: Annotated[AsyncSession, Depends(get_db)],
+) -> dict[str, str]:
+    try:
+        await session.execute(text("SELECT 1"))
+    except SQLAlchemyError as error:
+        logger.exception("Notification Service database health check failed")
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Database unavailable",
+        ) from error
+    consumer: NotificationEventConsumer | None = getattr(
+        app.state,
+        "notification_consumer",
+        None,
+    )
+    if consumer is not None and not consumer.connected:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="RabbitMQ consumer unavailable",
+        )
+    return {
+        "status": "ok",
+        "service": "notification-service",
+        "database": "ok",
+        "rabbitmq": "ok"
+        if consumer is not None and consumer.connected
+        else "not_started",
+    }

@@ -1,0 +1,59 @@
+from functools import lru_cache
+from pathlib import Path
+
+from pydantic import Field
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+ROOT_ENV_FILE = next(
+    (
+        parent / ".env"
+        for parent in Path(__file__).resolve().parents
+        if (parent / ".env").is_file()
+    ),
+    Path("/.env"),
+)
+
+
+class Settings(BaseSettings):
+    app_name: str = "order-service"
+    debug: bool = False
+    database_url: str = (
+        "postgresql+asyncpg://postgres:postgres@localhost:5434/orders_db"
+    )
+    secret_key: str = Field(min_length=16)
+    algorithm: str = "HS256"
+    product_service_url: str = "http://localhost:8002"
+    cart_service_url: str = "http://localhost:8003"
+    internal_service_token: str = Field(
+        default="local-dev-internal-token",
+        min_length=16,
+    )
+    payment_service_token: str = Field(
+        default="local-dev-payment-token",
+        min_length=16,
+    )
+    reservation_ttl_seconds: int = Field(default=900, ge=60, le=3600)
+    reconcile_interval_seconds: int = Field(default=20, ge=5, le=300)
+    request_connect_timeout: float = Field(default=1.5, gt=0, le=10)
+    request_read_timeout: float = Field(default=5, gt=0, le=30)
+    rabbitmq_host: str = "localhost"
+    rabbitmq_port: int = Field(default=5672, ge=1, le=65535)
+    rabbitmq_user: str = "forme"
+    rabbitmq_password: str = "forme-local-dev-password"
+    domain_event_exchange: str = "forme.events"
+    outbox_publish_interval_seconds: float = Field(default=2, gt=0, le=60)
+
+    model_config = SettingsConfigDict(
+        env_file=ROOT_ENV_FILE,
+        env_file_encoding="utf-8",
+        case_sensitive=False,
+        extra="ignore",
+    )
+
+
+@lru_cache
+def get_settings() -> Settings:
+    return Settings()
+
+
+settings = get_settings()

@@ -6,7 +6,7 @@ from sqlalchemy.ext.asyncio import create_async_engine
 
 from app.config import settings
 from app.database import Base
-from app.models import User  # noqa: F401 — import so Alembic sees the model
+from app.models import User, UserOutboxEvent  # noqa: F401
 
 config = context.config
 

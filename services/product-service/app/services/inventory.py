@@ -1,0 +1,239 @@
+from datetime import UTC, datetime, timedelta
+from decimal import Decimal
+from uuid import UUID
+
+from fastapi import HTTPException, status
+from sqlalchemy import func, select
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.config import settings
+from app.models import InventoryReservation, Product
+from app.schemas import InventoryReservationRequest
+
+
+class InventoryService:
+    def __init__(self, session: AsyncSession) -> None:
+        self._session = session
+
+    async def reserve(
+        self,
+        request: InventoryReservationRequest,
+    ) -> tuple[str, datetime]:
+        await self._lock_reservation_id(request.reservation_id)
+        now = datetime.now(UTC)
+        if request.expires_at <= now:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="The reservation expiration has already passed.",
+            )
+        if request.expires_at > now + timedelta(
+            seconds=settings.max_inventory_reservation_seconds
+        ):
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail="The requested reservation duration is too long.",
+            )
+
+        existing = await self._reservation_rows(request.reservation_id, lock=True)
+        if existing:
+            if not self._matches(existing, request):
+                raise HTTPException(
+                    status_code=status.HTTP_409_CONFLICT,
+                    detail="This reservation ID was used for different items.",
+                )
+            if all(row.status == "reserved" for row in existing) and (
+                self._as_utc(existing[0].expires_at) > now
+            ):
+                return "reserved", existing[0].expires_at
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="This reservation has already been released or expired.",
+            )
+
+        product_ids = [item.product_id for item in request.items]
+        result = await self._session.scalars(
+            select(Product)
+            .where(Product.id.in_(product_ids))
+            .order_by(Product.id)
+            .with_for_update()
+        )
+        products = {product.id: product for product in result.all()}
+
+        # A concurrent retry can finish while this request waits for product locks.
+        existing = await self._reservation_rows(request.reservation_id, lock=True)
+        if existing:
+            if self._matches(existing, request) and all(
+                row.status == "reserved" and self._as_utc(row.expires_at) > now
+                for row in existing
+            ):
+                return "reserved", existing[0].expires_at
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="This reservation ID conflicts with another reservation.",
+            )
+
+        for item in request.items:
+            product = products.get(item.product_id)
+            if product is None:
+                raise HTTPException(
+                    status_code=status.HTTP_404_NOT_FOUND,
+                    detail="A product in this order no longer exists.",
+                )
+            if product.price != item.expected_price:
+                raise HTTPException(
+                    status_code=status.HTTP_409_CONFLICT,
+                    detail=f"The price for {product.name} has changed.",
+                )
+            if product.stock_quantity < item.quantity:
+                raise HTTPException(
+                    status_code=status.HTTP_409_CONFLICT,
+                    detail=f"Insufficient stock for {product.name}.",
+                )
+
+        reservations = []
+        for item in request.items:
+            product = products[item.product_id]
+            product.stock_quantity -= item.quantity
+            reservations.append(
+                InventoryReservation(
+                    reservation_id=request.reservation_id,
+                    product_id=item.product_id,
+                    quantity=item.quantity,
+                    expected_price=item.expected_price,
+                    expires_at=request.expires_at,
+                    status="reserved",
+                )
+            )
+        self._session.add_all(reservations)
+        try:
+            await self._session.flush()
+        except IntegrityError:
+            await self._session.rollback()
+            existing = await self._reservation_rows(request.reservation_id, lock=True)
+            if existing and self._matches(existing, request) and all(
+                row.status == "reserved" and self._as_utc(row.expires_at) > now
+                for row in existing
+            ):
+                return "reserved", existing[0].expires_at
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="This reservation ID conflicts with another reservation.",
+            ) from None
+        return "reserved", request.expires_at
+
+    async def release(
+        self,
+        reservation_id: UUID,
+        reason: str,
+    ) -> tuple[str, datetime | None, int]:
+        await self._lock_reservation_id(reservation_id)
+        reservations = await self._reservation_rows(reservation_id, lock=True)
+        if not reservations:
+            return "released", None, 0
+
+        product_ids = sorted(
+            {row.product_id for row in reservations if row.status == "reserved"}
+        )
+        products: dict[UUID, Product] = {}
+        if product_ids:
+            result = await self._session.scalars(
+                select(Product)
+                .where(Product.id.in_(product_ids))
+                .order_by(Product.id)
+                .with_for_update()
+            )
+            products = {product.id: product for product in result.all()}
+
+        released_items = 0
+        for reservation in reservations:
+            if reservation.status != "reserved":
+                continue
+            product = products.get(reservation.product_id)
+            if product is not None:
+                product.stock_quantity += reservation.quantity
+            reservation.status = "expired" if reason == "expired" else "released"
+            released_items += 1
+
+        await self._session.flush()
+        return reservations[0].status, reservations[0].expires_at, released_items
+
+    async def commit(self, reservation_id: UUID) -> str:
+        await self._lock_reservation_id(reservation_id)
+        reservations = await self._reservation_rows(reservation_id, lock=True)
+        if not reservations:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Inventory reservation was not found.",
+            )
+        if all(row.status == "committed" for row in reservations):
+            return "committed"
+        if not all(row.status == "reserved" for row in reservations):
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="Inventory reservation is no longer active.",
+            )
+        if self._as_utc(reservations[0].expires_at) <= datetime.now(UTC):
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="Inventory reservation has expired.",
+            )
+        for reservation in reservations:
+            reservation.status = "committed"
+        await self._session.flush()
+        return "committed"
+
+    async def _lock_reservation_id(self, reservation_id: UUID) -> None:
+        if self._session.get_bind().dialect.name == "postgresql":
+            await self._session.execute(
+                select(
+                    func.pg_advisory_xact_lock(
+                        func.hashtextextended(str(reservation_id), 0)
+                    )
+                )
+            )
+
+    async def _reservation_rows(
+        self,
+        reservation_id: UUID,
+        *,
+        lock: bool,
+    ) -> list[InventoryReservation]:
+        query = (
+            select(InventoryReservation)
+            .where(InventoryReservation.reservation_id == reservation_id)
+            .order_by(InventoryReservation.product_id)
+        )
+        if lock:
+            query = query.with_for_update()
+        result = await self._session.scalars(query)
+        return list(result.all())
+
+    @staticmethod
+    def _matches(
+        rows: list[InventoryReservation],
+        request: InventoryReservationRequest,
+    ) -> bool:
+        stored = {
+            row.product_id: (
+                row.quantity,
+                Decimal(row.expected_price),
+                InventoryService._as_utc(row.expires_at),
+            )
+            for row in rows
+        }
+        requested = {
+            item.product_id: (
+                item.quantity,
+                item.expected_price,
+                InventoryService._as_utc(request.expires_at),
+            )
+            for item in request.items
+        }
+        return stored == requested
+
+    @staticmethod
+    def _as_utc(value: datetime) -> datetime:
+        if value.tzinfo is None:
+            return value.replace(tzinfo=UTC)
+        return value.astimezone(UTC)

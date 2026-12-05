@@ -1,5 +1,6 @@
 from functools import lru_cache
 
+from pydantic import Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -19,6 +20,13 @@ class Settings(BaseSettings):
     algorithm: str = "HS256"
     access_token_expire_minutes: int = 30
     refresh_token_expire_days: int = 7
+    user_service_token: SecretStr = SecretStr("local-dev-user-service-token")
+    rabbitmq_host: str = "localhost"
+    rabbitmq_port: int = Field(default=5672, ge=1, le=65535)
+    rabbitmq_user: str = "forme"
+    rabbitmq_password: SecretStr = SecretStr("forme-local-dev-password")
+    domain_event_exchange: str = "forme.events"
+    outbox_publish_interval_seconds: float = Field(default=2, gt=0, le=60)
 
     model_config = SettingsConfigDict(
         env_file=".env",

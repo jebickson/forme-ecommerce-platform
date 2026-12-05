@@ -31,3 +31,30 @@ Thumbs.db
 
 # Alembic
 alembic/versions/__pycache__/
+
+
+# Secrets
+.env
+.env.*
+!.env.example
+!.env.local.example
+
+# Python
+.venv/
+venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+
+# Frontend
+node_modules/
+.next/
+out/
+*.tsbuildinfo
+
+# Logs and local data
+*.log
+*.sqlite3
+*.db
+*.vhdx

@@ -1,17 +1,27 @@
-from contextlib import asynccontextmanager
+import asyncio
+from contextlib import asynccontextmanager, suppress
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.config import settings
+from app.database import engine
+from app.outbox import UserOutboxPublisher
 from app.routers import auth, users
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    # startup
-    yield
-    # shutdown
+    publisher = UserOutboxPublisher()
+    task = asyncio.create_task(publisher.run())
+    try:
+        yield
+    finally:
+        task.cancel()
+        with suppress(asyncio.CancelledError):
+            await task
+        await publisher.close()
+        await engine.dispose()
 
 
 app = FastAPI(
@@ -33,6 +43,7 @@ app.add_middleware(
 
 app.include_router(auth.router)
 app.include_router(users.router)
+app.include_router(users.internal_router)
 
 
 @app.get("/health", tags=["Health"])

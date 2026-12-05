@@ -1,0 +1,94 @@
+import os
+from datetime import UTC, datetime, timedelta
+from uuid import UUID, uuid4
+
+import httpx
+import pytest_asyncio
+from jose import jwt
+from redis.asyncio import Redis
+
+os.environ.setdefault("SECRET_KEY", "cart-service-test-signing-key")
+
+from app.config import settings
+from app.dependencies import get_product_client, get_redis
+from app.main import app
+from app.products import ProductNotFound, ProductServiceUnavailable
+from app.schemas import ProductSnapshot
+
+PRODUCT_ID = UUID("caa9c3cf-a2d9-4b79-9c2a-0cf2e7ec78ec")
+
+
+def product_snapshot(
+    product_id: UUID = PRODUCT_ID,
+    price: str = "10.25",
+    stock: int = 10,
+) -> ProductSnapshot:
+    now = datetime.now(UTC)
+    return ProductSnapshot(
+        id=product_id,
+        category_id=None,
+        name="Sample product",
+        description="A test product",
+        sku="TEST-001",
+        price=price,
+        stock_quantity=stock,
+        image_urls=["https://example.com/product.jpg"],
+        created_at=now,
+        updated_at=now,
+    )
+
+
+class FakeProductClient:
+    def __init__(self) -> None:
+        self.products = {PRODUCT_ID: product_snapshot()}
+        self.unavailable = False
+
+    async def get_product(self, product_id: str) -> ProductSnapshot:
+        if self.unavailable:
+            raise ProductServiceUnavailable
+        product = self.products.get(UUID(product_id))
+        if product is None:
+            raise ProductNotFound
+        return product
+
+
+def access_token(user_id: UUID) -> str:
+    return jwt.encode(
+        {
+            "sub": str(user_id),
+            "type": "access",
+            "exp": datetime.now(UTC) + timedelta(minutes=10),
+        },
+        settings.secret_key,
+        algorithm=settings.algorithm,
+    )
+
+
+@pytest_asyncio.fixture
+async def cart_client():
+    redis = Redis.from_url(
+        os.environ.get("TEST_REDIS_URL", "redis://localhost:6379/15"),
+        encoding="utf-8",
+        decode_responses=True,
+    )
+    await redis.ping()
+    settings.cart_key_prefix = f"test:cart:{uuid4()}"
+    products = FakeProductClient()
+    app.dependency_overrides[get_redis] = lambda: redis
+    app.dependency_overrides[get_product_client] = lambda: products
+
+    transport = httpx.ASGITransport(app=app)
+    async with httpx.AsyncClient(
+        transport=transport,
+        base_url="http://cart-service.test",
+    ) as client:
+        try:
+            yield client, redis, products
+        finally:
+            keys = [
+                key async for key in redis.scan_iter(f"{settings.cart_key_prefix}:*")
+            ]
+            if keys:
+                await redis.delete(*keys)
+            app.dependency_overrides.clear()
+            await redis.aclose()

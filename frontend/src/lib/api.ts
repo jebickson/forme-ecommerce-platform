@@ -1,0 +1,189 @@
+import type {
+  Category,
+  CreateOrderResponse,
+  Order,
+  OrderPage,
+  Notification,
+  NotificationPage,
+  PaymentCheckout,
+  PaymentResult,
+  Product,
+  ProductFilters,
+  ProductPage,
+  ShippingAddress,
+  ShippingAddressInput,
+  Shipment,
+  RazorpayFailure,
+  RazorpayVerification,
+  User,
+} from "@/lib/types";
+import { useIsClient } from "@/lib/use-is-client";
+
+export class ApiError extends Error {
+  constructor(
+    message: string,
+    public readonly status: number,
+  ) {
+    super(message);
+    this.name = "ApiError";
+  }
+}
+
+export async function apiFetch<T>(
+  path: string,
+  init?: RequestInit,
+): Promise<T> {
+  let response: Response;
+  try {
+    response = await fetch(path, {
+      ...init,
+      credentials: "same-origin",
+      headers: {
+        ...(init?.body ? { "Content-Type": "application/json" } : {}),
+        ...init?.headers,
+      },
+    });
+  } catch {
+    throw new ApiError("Unable to reach the storefront. Check your connection.", 0);
+  }
+
+  const body = response.status === 204 ? null : await response.json().catch(() => null);
+  if (!response.ok) {
+    const detail =
+      typeof body?.detail === "string"
+        ? body.detail
+        : typeof body?.message === "string"
+          ? body.message
+          : "Something went wrong. Please try again.";
+    throw new ApiError(detail, response.status);
+  }
+  return body as T;
+}
+
+export function getProducts(filters: ProductFilters = {}): Promise<ProductPage> {
+  const params = new URLSearchParams();
+  for (const [key, value] of Object.entries(filters)) {
+    if (value !== undefined && value !== "") params.set(key, String(value));
+  }
+  const query = params.size ? `?${params.toString()}` : "";
+  return apiFetch<ProductPage>(`/api/products${query}`);
+}
+
+export function getProduct(id: string): Promise<Product> {
+  return apiFetch<Product>(`/api/products/${encodeURIComponent(id)}`);
+}
+
+export function getCategories(): Promise<Category[]> {
+  return apiFetch<Category[]>("/api/categories");
+}
+
+export function getAddresses(): Promise<ShippingAddress[]> {
+  return apiFetch<ShippingAddress[]>("/api/addresses");
+}
+
+export function createAddress(
+  values: ShippingAddressInput,
+): Promise<ShippingAddress> {
+  return apiFetch<ShippingAddress>("/api/addresses", {
+    method: "POST",
+    body: JSON.stringify(values),
+  });
+}
+
+export function getOrders(): Promise<OrderPage> {
+  return apiFetch<OrderPage>("/api/orders");
+}
+
+export function getOrder(orderId: string): Promise<Order> {
+  return apiFetch<Order>(`/api/orders/${encodeURIComponent(orderId)}`);
+}
+
+export function getOrderShipment(orderId: string): Promise<Shipment> {
+  return apiFetch<Shipment>(
+    `/api/shipments/orders/${encodeURIComponent(orderId)}`,
+  );
+}
+
+export function getNotifications(
+  limit = 50,
+): Promise<NotificationPage> {
+  return apiFetch<NotificationPage>(`/api/notifications?limit=${limit}`);
+}
+
+export function markNotificationRead(
+  notificationId: string,
+): Promise<Notification> {
+  return apiFetch<Notification>(
+    `/api/notifications/${encodeURIComponent(notificationId)}/read`,
+    { method: "PATCH" },
+  );
+}
+
+export function markAllNotificationsRead(): Promise<{ updated_count: number }> {
+  return apiFetch<{ updated_count: number }>("/api/notifications/read-all", {
+    method: "POST",
+  });
+}
+
+export function cancelOrder(orderId: string): Promise<Order> {
+  return apiFetch<Order>(
+    `/api/orders/${encodeURIComponent(orderId)}/cancel`,
+    { method: "POST" },
+  );
+}
+
+export function createOrder(
+  addressId: string,
+  idempotencyKey: string,
+): Promise<CreateOrderResponse> {
+  return apiFetch<CreateOrderResponse>("/api/orders", {
+    method: "POST",
+    headers: { "Idempotency-Key": idempotencyKey },
+    body: JSON.stringify({ address_id: addressId }),
+  });
+}
+
+export function startPaymentCheckout(
+  orderId: string,
+  idempotencyKey: string,
+): Promise<PaymentCheckout> {
+  return apiFetch<PaymentCheckout>(
+    `/api/payments/orders/${encodeURIComponent(orderId)}/checkout`,
+    {
+      method: "POST",
+      headers: { "Idempotency-Key": idempotencyKey },
+    },
+  );
+}
+
+export function verifyPayment(
+  values: RazorpayVerification,
+): Promise<PaymentResult> {
+  return apiFetch<PaymentResult>("/api/payments/verify", {
+    method: "POST",
+    body: JSON.stringify(values),
+  });
+}
+
+export function recordPaymentFailure(
+  values: RazorpayFailure,
+): Promise<PaymentResult> {
+  return apiFetch<PaymentResult>("/api/payments/failure", {
+    method: "POST",
+    body: JSON.stringify(values),
+  });
+}
+
+export function getCurrentUser(): Promise<User | null> {
+  return apiFetch<User | null>("/api/auth/me");
+}
+
+export function useCurrentUserQueryOptions() {
+  return {
+    queryKey: ["current-user"] as const,
+    queryFn: getCurrentUser,
+    enabled: useIsClient(),
+    retry: false as const,
+    staleTime: 30_000,
+  };
+}

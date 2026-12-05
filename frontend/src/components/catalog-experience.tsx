@@ -1,0 +1,243 @@
+"use client";
+
+import { useQuery } from "@tanstack/react-query";
+import { ArrowLeft, ArrowRight, RotateCcw, Search } from "lucide-react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { useState } from "react";
+import type { FormEvent } from "react";
+
+import { ProductGrid } from "@/components/product-grid";
+import { SectionHeading } from "@/components/section-heading";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Skeleton } from "@/components/ui/skeleton";
+import { getCategories, getProducts } from "@/lib/api";
+import type { ProductFilters } from "@/lib/types";
+import { useIsClient } from "@/lib/use-is-client";
+
+const pageSize = 12;
+
+export function CatalogExperience() {
+  const searchParams = useSearchParams();
+  return <CatalogExperienceContent key={searchParams.toString()} />;
+}
+
+function CatalogExperienceContent() {
+  const isClient = useIsClient();
+  const router = useRouter();
+  const searchParams = useSearchParams();
+  const query = searchParams.get("q") ?? "";
+  const categoryId = searchParams.get("category_id") ?? "";
+  const minPrice = searchParams.get("min_price") ?? "";
+  const maxPrice = searchParams.get("max_price") ?? "";
+  const rawOffset = Number(searchParams.get("offset") ?? 0);
+  const offset = Number.isSafeInteger(rawOffset) && rawOffset > 0 ? rawOffset : 0;
+  const currentPage = Math.floor(offset / pageSize) + 1;
+  const [search, setSearch] = useState(query);
+  const [category, setCategory] = useState(categoryId);
+  const [minimum, setMinimum] = useState(minPrice);
+  const [maximum, setMaximum] = useState(maxPrice);
+  const [filterError, setFilterError] = useState("");
+  const categories = useQuery({
+    queryKey: ["categories"],
+    queryFn: getCategories,
+    enabled: isClient,
+  });
+
+  function applyFilters(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const low = minimum.trim();
+    const high = maximum.trim();
+    if (low && high && Number(low) > Number(high)) {
+      setFilterError("Minimum price must be lower than maximum price.");
+      return;
+    }
+    setFilterError("");
+    const params = new URLSearchParams();
+    if (search.trim()) params.set("q", search.trim());
+    if (category) params.set("category_id", category);
+    if (low) params.set("min_price", low);
+    if (high) params.set("max_price", high);
+    router.push(`/products${params.size ? `?${params}` : ""}`);
+  }
+
+  function goToPage(page: number) {
+    const params = new URLSearchParams(searchParams.toString());
+    const nextOffset = (page - 1) * pageSize;
+    if (nextOffset) params.set("offset", String(nextOffset));
+    else params.delete("offset");
+    router.push(`/products${params.size ? `?${params}` : ""}`);
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+
+  const filters = {
+    q: query || undefined,
+    category_id: categoryId || undefined,
+    min_price: minPrice || undefined,
+    max_price: maxPrice || undefined,
+    offset,
+    limit: pageSize,
+  };
+  const paramsLabel = query ? `Results for “${query}”` : "The whole collection";
+
+  return (
+    <div className="page-container py-10 sm:py-14">
+      <div className="mb-9 border-b border-border pb-8">
+        <SectionHeading
+          description="Useful forms, natural textures, and little details that feel right at home."
+          eyebrow="Forme, found"
+          title="Shop the collection"
+        />
+        <form
+          className="grid gap-3 rounded-2xl border border-border bg-card p-3 sm:grid-cols-2 lg:grid-cols-[1.4fr_1fr_0.7fr_0.7fr_auto]"
+          onSubmit={applyFilters}
+        >
+          <label className="relative sm:col-span-2 lg:col-span-1">
+            <span className="sr-only">Search products</span>
+            <Search className="absolute left-3.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+            <Input
+              className="h-11 rounded-xl border-0 bg-muted/55 pl-10 shadow-none"
+              maxLength={200}
+              onChange={(event) => setSearch(event.target.value)}
+              placeholder="Search by name or keyword"
+              value={search}
+            />
+          </label>
+          <label className="relative">
+            <span className="sr-only">Filter by category</span>
+            {categories.isPending ? (
+              <Skeleton className="h-11 rounded-xl" />
+            ) : (
+              <select
+                className="h-11 w-full rounded-xl border-0 bg-muted/55 px-3 text-sm text-foreground outline-none transition focus:ring-4 focus:ring-primary/10"
+                onChange={(event) => setCategory(event.target.value)}
+                value={category}
+              >
+                <option value="">All categories</option>
+                {categories.data?.map((item) => (
+                  <option key={item.id} value={item.id}>{item.name}</option>
+                ))}
+              </select>
+            )}
+          </label>
+          <label>
+            <span className="sr-only">Minimum price</span>
+            <Input
+              className="h-11 rounded-xl border-0 bg-muted/55 shadow-none"
+              min="0"
+              onChange={(event) => setMinimum(event.target.value)}
+              placeholder="Min ₹"
+              step="0.01"
+              type="number"
+              value={minimum}
+            />
+          </label>
+          <label>
+            <span className="sr-only">Maximum price</span>
+            <Input
+              className="h-11 rounded-xl border-0 bg-muted/55 shadow-none"
+              min="0"
+              onChange={(event) => setMaximum(event.target.value)}
+              placeholder="Max ₹"
+              step="0.01"
+              type="number"
+              value={maximum}
+            />
+          </label>
+          <Button className="h-11 rounded-xl px-5" type="submit">
+            Apply filters
+          </Button>
+          {filterError && (
+            <p className="text-xs text-destructive sm:col-span-2 lg:col-span-full">
+              {filterError}
+            </p>
+          )}
+        </form>
+      </div>
+
+      <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
+        <p className="text-sm text-muted-foreground">{paramsLabel}</p>
+        {(query || categoryId || minPrice || maxPrice) && (
+          <Button
+            className="h-9 rounded-full text-xs"
+            onClick={() => {
+              setSearch("");
+              setCategory("");
+              setMinimum("");
+              setMaximum("");
+              setFilterError("");
+              router.push("/products");
+            }}
+            size="sm"
+            variant="ghost"
+          >
+            <RotateCcw className="size-3.5" /> Clear filters
+          </Button>
+        )}
+      </div>
+
+      <ProductGrid
+        columns={4}
+        emptyDescription="Try a different search or remove one of your filters."
+        emptyTitle="No products match those filters"
+        filters={filters}
+      />
+
+      <CatalogPagination
+        currentPage={currentPage}
+        onChange={goToPage}
+        pageSize={pageSize}
+        query={filters}
+      />
+    </div>
+  );
+}
+
+function CatalogPagination({
+  currentPage,
+  onChange,
+  pageSize,
+  query,
+}: {
+  currentPage: number;
+  onChange: (page: number) => void;
+  pageSize: number;
+  query: ProductFilters;
+}) {
+  const isClient = useIsClient();
+  const result = useQuery({
+    queryKey: ["products", query],
+    queryFn: () => getProducts(query),
+    enabled: isClient,
+  });
+  if (!result.data || result.data.total <= pageSize) return null;
+
+  const totalPages = Math.ceil(result.data.total / pageSize);
+  return (
+    <nav aria-label="Product pages" className="mt-10 flex items-center justify-center gap-3">
+      <Button
+        aria-label="Previous page"
+        className="rounded-full"
+        disabled={currentPage <= 1}
+        onClick={() => onChange(currentPage - 1)}
+        size="icon"
+        variant="outline"
+      >
+        <ArrowLeft />
+      </Button>
+      <span className="min-w-24 text-center text-sm text-muted-foreground">
+        Page {currentPage} of {totalPages}
+      </span>
+      <Button
+        aria-label="Next page"
+        className="rounded-full"
+        disabled={currentPage >= totalPages}
+        onClick={() => onChange(currentPage + 1)}
+        size="icon"
+        variant="outline"
+      >
+        <ArrowRight />
+      </Button>
+    </nav>
+  );
+}

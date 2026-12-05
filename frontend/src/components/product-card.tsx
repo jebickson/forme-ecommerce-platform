@@ -1,0 +1,110 @@
+"use client";
+
+import Image from "next/image";
+import Link from "next/link";
+import { ArrowUpRight, Check, Package2, Plus } from "lucide-react";
+import { useState } from "react";
+import { toast } from "sonner";
+
+import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
+import { ApiError } from "@/lib/api";
+import { formatPrice } from "@/lib/format";
+import { useCart } from "@/lib/use-cart";
+import type { Product } from "@/lib/types";
+
+export function ProductCard({ product, index = 0 }: { product: Product; index?: number }) {
+  const [imageFailed, setImageFailed] = useState(false);
+  const { addItem } = useCart();
+  const imageUrl = product.image_urls[0];
+  const inStock = product.stock_quantity > 0;
+  const added = async () => {
+    try {
+      await addItem(product);
+      toast.success(`${product.name} added to your bag.`);
+    } catch (error) {
+      toast.error(
+        error instanceof ApiError
+          ? error.message
+          : "We couldn’t add this piece to your bag.",
+      );
+    }
+  };
+
+  return (
+    <article className="group min-w-0">
+      <div className={`product-art art-${index % 4} relative aspect-[0.88] overflow-hidden rounded-[22px]`}>
+        <Link
+          aria-label={`View ${product.name}`}
+          className="absolute inset-0 z-10"
+          href={`/products/${product.id}`}
+        />
+        {imageUrl && !imageFailed ? (
+          <Image
+            alt={product.name}
+            className="object-cover transition duration-700 group-hover:scale-[1.045]"
+            fill
+            onError={() => setImageFailed(true)}
+            sizes="(max-width: 640px) 48vw, (max-width: 1024px) 33vw, 25vw"
+            src={imageUrl}
+            unoptimized
+          />
+        ) : (
+          <div className="absolute inset-0 flex items-center justify-center">
+            <Package2
+              aria-hidden="true"
+              className="size-20 text-primary/35 transition duration-500 group-hover:scale-110 group-hover:text-primary/55"
+              strokeWidth={0.8}
+            />
+          </div>
+        )}
+        <div className="pointer-events-none absolute left-3 top-3 z-20">
+          <Badge className="border-white/60 bg-background/85 text-foreground shadow-sm backdrop-blur">
+            {inStock ? "In stock" : "Sold out"}
+          </Badge>
+        </div>
+        {inStock && (
+          <Button
+            aria-label={`Add ${product.name} to bag`}
+            className="absolute bottom-3 right-3 z-20 size-10 rounded-full bg-background shadow-md transition duration-300 hover:bg-primary hover:text-primary-foreground sm:translate-y-2 sm:opacity-0 sm:group-hover:translate-y-0 sm:group-hover:opacity-100"
+            onClick={() => void added()}
+            size="icon"
+            variant="secondary"
+          >
+            <Plus aria-hidden="true" />
+          </Button>
+        )}
+        <Link
+          aria-label={`See details for ${product.name}`}
+          className="absolute bottom-3 left-3 z-20 inline-flex size-10 items-center justify-center rounded-full bg-background/90 shadow-sm backdrop-blur transition hover:bg-background"
+          href={`/products/${product.id}`}
+        >
+          <ArrowUpRight aria-hidden="true" className="size-4" />
+        </Link>
+      </div>
+      <div className="flex items-start justify-between gap-3 px-0.5 pt-4">
+        <div className="min-w-0">
+          <Link
+            className="line-clamp-1 text-sm font-medium tracking-[-0.01em] transition-colors hover:text-primary sm:text-base"
+            href={`/products/${product.id}`}
+          >
+            {product.name}
+          </Link>
+          <p className="mt-1.5 flex items-center gap-1.5 text-xs text-muted-foreground">
+            {inStock ? (
+              <>
+                <Check aria-hidden="true" className="size-3.5 text-primary" />
+                {product.stock_quantity} available
+              </>
+            ) : (
+              "Currently unavailable"
+            )}
+          </p>
+        </div>
+        <span className="shrink-0 pt-0.5 text-sm font-semibold tabular-nums">
+          {formatPrice(product.price)}
+        </span>
+      </div>
+    </article>
+  );
+}

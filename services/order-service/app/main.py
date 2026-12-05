@@ -1,0 +1,82 @@
+import asyncio
+import logging
+from contextlib import asynccontextmanager, suppress
+from typing import Annotated
+
+from fastapi import Depends, FastAPI, HTTPException, status
+from sqlalchemy import text
+from sqlalchemy.exc import SQLAlchemyError
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.clients import CartClient, OrderClients, ProductClient
+from app.config import settings
+from app.database import engine, get_db
+from app.outbox import OrderOutboxPublisher
+from app.reconciler import reconciliation_loop
+from app.routers import addresses, orders, payments
+
+logger = logging.getLogger(__name__)
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    clients = OrderClients(
+        cart=CartClient(
+            base_url=settings.cart_service_url,
+            connect_timeout=settings.request_connect_timeout,
+            read_timeout=settings.request_read_timeout,
+        ),
+        products=ProductClient(
+            base_url=settings.product_service_url,
+            service_token=settings.internal_service_token,
+            connect_timeout=settings.request_connect_timeout,
+            read_timeout=settings.request_read_timeout,
+        ),
+    )
+    app.state.order_clients = clients
+    publisher = OrderOutboxPublisher()
+    tasks = [
+        asyncio.create_task(reconciliation_loop(clients)),
+        asyncio.create_task(publisher.run()),
+    ]
+    try:
+        yield
+    finally:
+        for task in tasks:
+            task.cancel()
+        for task in tasks:
+            with suppress(asyncio.CancelledError):
+                await task
+        await publisher.close()
+        await clients.close()
+        await engine.dispose()
+
+
+app = FastAPI(
+    title="Order Service",
+    description=(
+        "Customer orders, immutable item and shipping snapshots, idempotent checkout, "
+        "and expiring Product Service inventory reservations. Captured payments are "
+        "confirmed through the Payment Service."
+    ),
+    version="1.0.0",
+    lifespan=lifespan,
+)
+app.include_router(addresses.router)
+app.include_router(orders.router)
+app.include_router(payments.router)
+
+
+@app.get("/health", tags=["Health"])
+async def health_check(
+    session: Annotated[AsyncSession, Depends(get_db)],
+) -> dict[str, str]:
+    try:
+        await session.execute(text("SELECT 1"))
+    except SQLAlchemyError as error:
+        logger.exception("Order Service database health check failed")
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Database unavailable",
+        ) from error
+    return {"status": "ok", "service": settings.app_name, "database": "ok"}
