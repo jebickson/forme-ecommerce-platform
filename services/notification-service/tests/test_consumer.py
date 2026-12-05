@@ -1,10 +1,11 @@
 import uuid
+from typing import ClassVar
 
 import aio_pika
 from app.clients import UserContactClient
 from app.config import settings
 from app.consumer import NotificationEventConsumer
-from app.email import EmailSender
+from app.email import EmailSender, ResendEmailSender
 
 
 class FakeDefaultExchange:
@@ -34,12 +35,16 @@ class FakeIncomingMessage:
     delivery_mode = aio_pika.DeliveryMode.PERSISTENT
     message_id = str(uuid.uuid4())
     type = "order.confirmed.v1"
-    headers = {"x-forme-retry-count": 2}
+    headers: ClassVar[dict[str, int]] = {"x-forme-retry-count": 2}
 
 
 async def test_failure_is_delayed_and_retry_count_is_preserved() -> None:
     contacts = UserContactClient()
-    consumer = NotificationEventConsumer(contacts, EmailSender())
+    consumer = NotificationEventConsumer(
+        contacts,
+        EmailSender(),
+        ResendEmailSender(),
+    )
     channel = FakeChannel()
     consumer._channel = channel
 

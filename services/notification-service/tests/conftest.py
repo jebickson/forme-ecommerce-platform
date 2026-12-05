@@ -56,6 +56,11 @@ async def notification_context(
         yield {
             "client": client,
             "db_session": db_session,
+            "session_factory": async_sessionmaker(
+                bind=db_session.bind,
+                class_=AsyncSession,
+                expire_on_commit=False,
+            ),
             "user_id": user_id,
         }
     app.dependency_overrides.clear()

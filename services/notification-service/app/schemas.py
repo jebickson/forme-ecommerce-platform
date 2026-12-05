@@ -1,4 +1,7 @@
+from __future__ import annotations
+
 from datetime import datetime
+from decimal import Decimal
 from typing import Annotated, Literal
 from uuid import UUID
 
@@ -29,6 +32,8 @@ class DomainEvent(BaseModel):
     order_number: str | None = None
     currency: Literal["INR"] | None = None
     subtotal: Annotated[str, Field(pattern=r"^\d{1,10}(\.\d{1,2})?$")] | None = None
+    items: list[OrderItemSnapshot] = Field(default_factory=list)
+    shipping_address: dict[str, object] | None = None
     payment_id: str | None = None
     amount_paise: int | None = Field(default=None, ge=0)
     failure_reason: Annotated[str, Field(max_length=500)] | None = None
@@ -37,6 +42,14 @@ class DomainEvent(BaseModel):
     status: str | None = None
     estimated_delivery_at: datetime | None = None
     note: Annotated[str, Field(max_length=500)] | None = None
+
+
+class OrderItemSnapshot(BaseModel):
+    product_name: Annotated[str, Field(min_length=1, max_length=200)]
+    quantity: Annotated[int, Field(ge=1)]
+    unit_price: Decimal = Field(ge=0, max_digits=10, decimal_places=2)
+    line_subtotal: Decimal = Field(ge=0, max_digits=12, decimal_places=2)
+    image_url: str | None = None
 
 
 class UserContact(BaseModel):

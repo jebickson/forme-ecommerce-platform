@@ -2,7 +2,7 @@ from functools import lru_cache
 from pathlib import Path
 from urllib.parse import quote
 
-from pydantic import Field, SecretStr
+from pydantic import AliasChoices, Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 ROOT_ENV_FILE = next(
@@ -44,7 +44,20 @@ class Settings(BaseSettings):
     smtp_starttls: bool = False
     email_from: str = "hello@forme.local"
     email_from_name: str = "Forme"
-    storefront_url: str = "http://localhost:3000"
+    public_frontend_url: str = Field(
+        default="http://localhost:3000",
+        validation_alias=AliasChoices("PUBLIC_FRONTEND_URL", "STOREFRONT_URL"),
+    )
+    email_delivery_poll_seconds: float = Field(default=2, gt=0, le=60)
+    email_request_timeout_seconds: float = Field(default=8, gt=0, le=30)
+    email_max_retries: int = Field(default=5, ge=0, le=20)
+    email_retry_base_seconds: int = Field(default=5, ge=1, le=300)
+    email_retry_max_seconds: int = Field(default=900, ge=1, le=86400)
+    resend_enabled: bool = False
+    resend_api_key: SecretStr | None = None
+    resend_from_email: str = "onboarding@resend.dev"
+    resend_from_name: str = "Forme"
+    resend_test_recipient: str | None = None
 
     model_config = SettingsConfigDict(
         env_file=ROOT_ENV_FILE,

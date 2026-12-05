@@ -8,7 +8,7 @@ from pydantic import ValidationError
 from app.clients import UserContactClient
 from app.config import rabbitmq_url, settings
 from app.database import AsyncSessionLocal
-from app.email import EmailSender
+from app.email import EmailSender, ResendEmailSender
 from app.schemas import DomainEvent, UserContact
 from app.services import NotificationService
 
@@ -20,11 +20,13 @@ class NotificationEventConsumer:
         self,
         contacts: UserContactClient,
         email_sender: EmailSender,
+        resend_sender: ResendEmailSender,
     ) -> None:
         self._connection: AbstractRobustConnection | None = None
         self._channel = None
         self._contacts = contacts
         self._email_sender = email_sender
+        self._resend_sender = resend_sender
 
     @property
     def connected(self) -> bool:
@@ -40,7 +42,7 @@ class NotificationEventConsumer:
                 await self._consume()
             except asyncio.CancelledError:
                 raise
-            except Exception:
+            except Exception:  # noqa: BLE001 - supervise and reconnect the consumer
                 logger.warning("Notification event consumer disconnected; retrying.")
                 await self.close()
                 await asyncio.sleep(3)
@@ -90,6 +92,7 @@ class NotificationEventConsumer:
                     event,
                     contact,
                     self._email_sender,
+                    self._resend_sender,
                 )
                 await session.commit()
         except asyncio.CancelledError:
@@ -101,7 +104,7 @@ class NotificationEventConsumer:
             await self._republish(message, settings.dead_letter_queue, error)
             await message.ack()
             return
-        except Exception as error:
+        except Exception as error:  # noqa: BLE001 - retry transient event dependencies
             retries = int((message.headers or {}).get("x-forme-retry-count", 0))
             destination = self.retry_destination(retries)
             logger.warning(
@@ -117,7 +120,7 @@ class NotificationEventConsumer:
                         retries + 1 if destination == settings.retry_queue else None
                     ),
                 )
-            except Exception:
+            except Exception:  # noqa: BLE001 - nack if republishing cannot complete
                 await message.nack(requeue=True)
                 return
             await message.ack()

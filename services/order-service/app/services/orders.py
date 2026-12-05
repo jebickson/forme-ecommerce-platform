@@ -48,10 +48,9 @@ class OrderService:
     ) -> CreateOrderResponse:
         order = await self._find_by_idempotency(user_id, idempotency_key)
         if order is not None:
-            if (
-                order.status == "pending_payment"
-                and self._as_utc(order.reservation_expires_at) <= datetime.now(UTC)
-            ):
+            if order.status == "pending_payment" and self._as_utc(
+                order.reservation_expires_at
+            ) <= datetime.now(UTC):
                 await self._expire_reservation(order)
                 raise HTTPException(
                     status_code=status.HTTP_409_CONFLICT,
@@ -155,7 +154,9 @@ class OrderService:
                     product_id=product.id,
                     product_name=product.name,
                     sku=product.sku,
-                    image_url=str(product.image_urls[0]) if product.image_urls else None,
+                    image_url=str(product.image_urls[0])
+                    if product.image_urls
+                    else None,
                     unit_price=product.price,
                     quantity=quantity,
                     line_subtotal=line_subtotal,
@@ -250,7 +251,11 @@ class OrderService:
             )
         if order.status == "cancelled":
             return self._to_response(order)
-        if order.status not in {"pending_payment", "reservation_pending", "cancellation_pending"}:
+        if order.status not in {
+            "pending_payment",
+            "reservation_pending",
+            "cancellation_pending",
+        }:
             raise HTTPException(
                 status_code=status.HTTP_409_CONFLICT,
                 detail=f"An order with status {order.status} cannot be cancelled.",
@@ -418,6 +423,16 @@ class OrderService:
                         "order_number": order.order_number,
                         "currency": order.currency,
                         "subtotal": str(order.subtotal),
+                        "items": [
+                            {
+                                "product_name": item.product_name,
+                                "quantity": item.quantity,
+                                "unit_price": str(item.unit_price),
+                                "line_subtotal": str(item.line_subtotal),
+                                "image_url": item.image_url,
+                            }
+                            for item in order.items
+                        ],
                         "occurred_at": now.isoformat(),
                     },
                 )
@@ -512,7 +527,9 @@ class OrderService:
         return self._to_response(order)
 
 
-async def retry_pending_reservations(session: AsyncSession, clients: OrderClients) -> int:
+async def retry_pending_reservations(
+    session: AsyncSession, clients: OrderClients
+) -> int:
     now = datetime.now(UTC)
     orders = await session.scalars(
         select(Order)
@@ -567,7 +584,9 @@ async def release_finished_reservations(
         try:
             await clients.products.release(order.id, "expired")
         except DownstreamError:
-            logger.exception("Could not release expired inventory for order %s", order.id)
+            logger.exception(
+                "Could not release expired inventory for order %s", order.id
+            )
             continue
         final_status = "expired"
         service._set_status(

@@ -11,7 +11,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.clients import UserContactClient
 from app.consumer import NotificationEventConsumer
 from app.database import engine, get_db
-from app.email import EmailSender
+from app.email import EmailSender, ResendEmailSender
+from app.email_worker import EmailDeliveryWorker
 from app.routers import router
 
 logger = logging.getLogger(__name__)
@@ -20,15 +21,23 @@ logger = logging.getLogger(__name__)
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     contacts = UserContactClient()
-    consumer = NotificationEventConsumer(contacts, EmailSender())
+    email_sender = EmailSender()
+    resend_sender = ResendEmailSender()
+    consumer = NotificationEventConsumer(contacts, email_sender, resend_sender)
+    email_worker = EmailDeliveryWorker(email_sender, resend_sender)
     app.state.notification_consumer = consumer
-    task = asyncio.create_task(consumer.run())
+    tasks = [
+        asyncio.create_task(consumer.run()),
+        asyncio.create_task(email_worker.run()),
+    ]
     try:
         yield
     finally:
-        task.cancel()
-        with suppress(asyncio.CancelledError):
-            await task
+        for task in tasks:
+            task.cancel()
+        for task in tasks:
+            with suppress(asyncio.CancelledError):
+                await task
         await consumer.close()
         await contacts.close()
         await engine.dispose()

@@ -126,7 +126,9 @@ class DeliveryService:
         limit: int,
     ) -> ShipmentPage:
         total = await self._session.scalar(
-            select(func.count()).select_from(Shipment).where(Shipment.user_id == user_id)
+            select(func.count())
+            .select_from(Shipment)
+            .where(Shipment.user_id == user_id)
         )
         result = await self._session.scalars(
             self._shipment_query()
@@ -245,6 +247,12 @@ class DeliveryService:
             "tracking_number": shipment.tracking_number,
             "status": shipment.status,
             "estimated_delivery_at": shipment.estimated_delivery_at.isoformat(),
+            "currency": shipment.currency,
+            "subtotal": str(shipment.subtotal),
+            "shipping_address": {
+                "city": shipment.shipping_address.get("city"),
+                "state": shipment.shipping_address.get("state"),
+            },
             "occurred_at": occurred_at.isoformat(),
         }
         if note is not None:
