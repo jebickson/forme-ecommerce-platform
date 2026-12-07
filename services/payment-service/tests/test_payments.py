@@ -1,6 +1,7 @@
 import hashlib
 import hmac
 import uuid
+from decimal import Decimal
 
 import pytest
 from sqlalchemy import func, select
@@ -49,6 +50,16 @@ async def test_checkout_rejects_unknown_fields_and_expired_order(payment_context
 
     assert response.status_code == 409
     assert payment_context["gateway"].orders_created == []
+
+
+@pytest.mark.asyncio
+async def test_discounted_order_total_is_used_for_razorpay(payment_context):
+    client = payment_context["order_client"]
+    client.order = client.order.model_copy(update={"subtotal": Decimal("211.00")})
+    checkout = await create_checkout(payment_context)
+    assert checkout.status_code == 201
+    assert checkout.json()["amount_paise"] == 21100
+    assert payment_context["gateway"].orders_created[0]["amount"] == 21100
 
 
 @pytest.mark.asyncio

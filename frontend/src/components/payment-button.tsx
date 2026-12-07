@@ -98,7 +98,7 @@ export function PaymentButton({
         key: checkout.key_id,
         amount: checkout.amount_paise,
         currency: checkout.currency,
-        name: "Forme",
+        name: "JebicksonShop",
         description: `Order ${checkout.order_number}`,
         order_id: checkout.gateway_order_id,
         handler: (response) => {

@@ -2,7 +2,8 @@ import secrets
 import uuid
 from typing import Annotated
 
-from fastapi import Depends, Header, HTTPException, status
+import httpx
+from fastapi import Depends, Header, HTTPException, Request, status
 from fastapi.security import OAuth2PasswordBearer
 from jose import JWTError, jwt
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -10,6 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.config import settings
 from app.database import get_db
 from app.services.catalog import CatalogService
+from app.recommendations import RecommendationService
 
 oauth2_scheme = OAuth2PasswordBearer(
     tokenUrl="http://localhost:8001/auth/login",
@@ -20,6 +22,13 @@ async def get_catalog_service(
     session: Annotated[AsyncSession, Depends(get_db)],
 ) -> CatalogService:
     return CatalogService(session)
+
+
+async def get_recommendation_service(
+    request: Request,
+    session: Annotated[AsyncSession, Depends(get_db)],
+) -> RecommendationService:
+    return RecommendationService(session, getattr(request.app.state, "recommendation_cache", None))
 
 
 async def get_current_user_id(
@@ -41,9 +50,12 @@ async def get_current_user_id(
         subject = payload.get("sub")
         if not isinstance(subject, str):
             raise unauthorized
-        return uuid.UUID(subject)
+        user_id = uuid.UUID(subject)
     except (JWTError, ValueError):
         raise unauthorized from None
+
+    await verify_session(token)
+    return user_id
 
 
 CatalogServiceDep = Annotated[CatalogService, Depends(get_catalog_service)]
@@ -65,6 +77,8 @@ async def require_admin(user_id: AuthenticatedUser) -> uuid.UUID:
 
 
 AdminUser = Annotated[uuid.UUID, Depends(require_admin)]
+RecommendationServiceDep = Annotated[RecommendationService, Depends(get_recommendation_service)]
+AccessToken = Annotated[str, Depends(oauth2_scheme)]
 
 
 async def require_internal_service(
@@ -81,3 +95,18 @@ async def require_internal_service(
 
 
 InternalService = Annotated[None, Depends(require_internal_service)]
+
+
+async def verify_session(token: str) -> None:
+    try:
+        async with httpx.AsyncClient(timeout=3) as client:
+            response = await client.get(
+                settings.user_service_url.rstrip("/") + "/auth/session",
+                headers={"Authorization": f"Bearer {token}"},
+            )
+    except httpx.HTTPError as error:
+        raise HTTPException(status_code=503, detail="Session verification is temporarily unavailable.") from error
+    if response.status_code in {401, 403}:
+        raise HTTPException(status_code=401, detail="Your session has expired. Sign in again.")
+    if response.status_code != 204:
+        raise HTTPException(status_code=503, detail="Session verification is temporarily unavailable.")

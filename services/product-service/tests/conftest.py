@@ -19,6 +19,14 @@ from app.main import app
 from app.models import Category, Product  # noqa: F401
 
 
+@pytest.fixture(autouse=True)
+def session_verifier(monkeypatch):
+    async def valid_session(_token):
+        return None
+
+    monkeypatch.setattr("app.dependencies.verify_session", valid_session)
+
+
 @pytest_asyncio.fixture
 async def db_session() -> AsyncIterator[AsyncSession]:
     engine = create_async_engine(

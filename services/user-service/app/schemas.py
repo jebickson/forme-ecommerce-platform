@@ -13,17 +13,23 @@ class UserBase(BaseModel):
 
 # ─── Requests ────────────────────────────────────────────────────────────────
 
+def validate_password_strength(value: str) -> str:
+    if len(value.encode("utf-8")) > 72:
+        raise ValueError("Password is too long for secure storage")
+    if not any(c.isupper() for c in value):
+        raise ValueError("Password must contain at least one uppercase letter")
+    if not any(c.isdigit() for c in value):
+        raise ValueError("Password must contain at least one digit")
+    return value
+
+
 class UserRegister(UserBase):
     password: str = Field(min_length=8, max_length=64)
 
     @field_validator("password")
     @classmethod
     def password_strength(cls, value: str) -> str:
-        if not any(c.isupper() for c in value):
-            raise ValueError("Password must contain at least one uppercase letter")
-        if not any(c.isdigit() for c in value):
-            raise ValueError("Password must contain at least one digit")
-        return value
+        return validate_password_strength(value)
 
 
 class UserUpdate(BaseModel):
@@ -54,6 +60,13 @@ class UserContactResponse(BaseModel):
     last_name: str
 
     model_config = {"from_attributes": True}
+
+
+class UserPage(BaseModel):
+    items: list[UserResponse]
+    total: int
+    offset: int
+    limit: int
 
 
 class TokenResponse(BaseModel):

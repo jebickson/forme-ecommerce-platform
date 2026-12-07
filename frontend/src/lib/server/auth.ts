@@ -1,6 +1,7 @@
 import "server-only";
 
 import { cookies } from "next/headers";
+import { connection } from "next/server";
 
 import { fetchBackend, userServiceUrl } from "@/lib/server/backend";
 import { userSchema } from "@/lib/server/user-schema";
@@ -35,6 +36,11 @@ export async function authenticatedBackendRequest(
 
 export async function authorizeAdmin(): Promise<AdminAuthorization> {
   const token = await getAccessToken();
+  if (token) await connection();
+  return authorizeAdminToken(token);
+}
+
+export async function authorizeAdminToken(token?: string): Promise<AdminAuthorization> {
   if (!token) {
     return {
       response: Response.json(
@@ -44,10 +50,10 @@ export async function authorizeAdmin(): Promise<AdminAuthorization> {
     };
   }
 
-  const response = await fetchBackend(`${userServiceUrl}/users/me`, {
+  const response = await fetchBackend(`${userServiceUrl}/admin/users/session`, {
     headers: { Authorization: `Bearer ${token}` },
   });
-  if (response.status === 503) return { response };
+  if (response.status === 503 || response.status === 403) return { response };
   if (!response.ok) {
     return {
       response: Response.json(
@@ -76,7 +82,7 @@ export async function authorizeAdmin(): Promise<AdminAuthorization> {
   if (!allowedIds.has(parsed.data.id.toLowerCase())) {
     return {
       response: Response.json(
-        { detail: "Product management is restricted to configured admins." },
+        { detail: "Admin access is restricted to configured accounts." },
         { status: 403 },
       ),
     };

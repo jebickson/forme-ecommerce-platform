@@ -197,3 +197,32 @@ def test_payment_event_requires_timezone_aware_paid_at(payment_event):
             payment_event.model_dump(mode="json")
             | {"paid_at": datetime(2026, 12, 6)}
         )
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("shipped", [True, False])
+async def test_only_order_service_can_cancel_an_unshipped_delivery(
+    delivery_context, payment_event, monkeypatch, shipped,
+):
+    from app.schemas import ShipmentStatusUpdate
+
+    token = "test-order-delivery-authentication"
+    monkeypatch.setattr(settings, "order_delivery_token", token)
+    service = DeliveryService(delivery_context["db_session"])
+    shipment = await service.create_from_payment_event(payment_event)
+    if shipped:
+        await service.update_status(shipment.id, ShipmentStatusUpdate(status="Packed"))
+        await service.update_status(shipment.id, ShipmentStatusUpdate(status="Shipped"))
+    path = f"/internal/orders/{shipment.order_id}/cancel-shipment"
+    client = delivery_context["client"]
+    params = {"user_id": str(payment_event.user_id)}
+    headers = {"X-Order-Delivery-Token": token}
+    assert (await client.post(path, params=params)).status_code == 401
+    assert (await client.post(path, params={"user_id": str(uuid.uuid4())}, headers=headers)).status_code == 404
+    first = await client.post(path, params=params, headers=headers)
+    if shipped:
+        assert first.status_code == 409
+    else:
+        assert first.json()["status"] == "Cancelled"
+        repeated = await client.post(path, params=params, headers=headers)
+        assert repeated.json()["status_history"] == first.json()["status_history"]

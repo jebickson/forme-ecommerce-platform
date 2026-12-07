@@ -1,6 +1,7 @@
 from typing import Annotated
 from uuid import UUID
 
+import httpx
 from fastapi import Depends, HTTPException, Request, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from jose import JWTError, jwt
@@ -34,9 +35,12 @@ async def get_authenticated_user_id(
         )
         if payload.get("type") != "access":
             raise unauthorized
-        return UUID(payload["sub"])
+        user_id = UUID(payload["sub"])
     except (JWTError, KeyError, TypeError, ValueError) as error:
         raise unauthorized from error
+
+    await verify_session(credentials.credentials)
+    return user_id
 
 
 def get_redis(request: Request) -> Redis:
@@ -50,3 +54,18 @@ def get_product_client(request: Request) -> ProductClient:
 UserId = Annotated[UUID, Depends(get_authenticated_user_id)]
 RedisClient = Annotated[Redis, Depends(get_redis)]
 Products = Annotated[ProductClient, Depends(get_product_client)]
+
+
+async def verify_session(token: str) -> None:
+    try:
+        async with httpx.AsyncClient(timeout=3) as client:
+            response = await client.get(
+                settings.user_service_url.rstrip("/") + "/auth/session",
+                headers={"Authorization": f"Bearer {token}"},
+            )
+    except httpx.HTTPError as error:
+        raise HTTPException(status_code=503, detail="Session verification is temporarily unavailable.") from error
+    if response.status_code in {401, 403}:
+        raise HTTPException(status_code=401, detail="Your session has expired. Sign in again.")
+    if response.status_code != 204:
+        raise HTTPException(status_code=503, detail="Session verification is temporarily unavailable.")

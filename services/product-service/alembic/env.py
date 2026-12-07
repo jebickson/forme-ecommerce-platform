@@ -4,7 +4,14 @@ from logging.config import fileConfig
 from alembic import context
 from app.config import settings
 from app.database import Base
-from app.models import Category, InventoryReservation, Product  # noqa: F401
+from app.review_models import HelpfulVote, Review, ReviewOutboxEvent  # noqa: F401
+from app.models import ProductInteraction, RecommendationPreference, RecommendationConfig, SearchEvent, SearchPromotion, SearchSynonym  # noqa: F401
+from app.models import (  # noqa: F401
+    AdminAuditLog,
+    Category,
+    InventoryReservation,
+    Product,
+)
 from sqlalchemy.ext.asyncio import create_async_engine
 
 config = context.config

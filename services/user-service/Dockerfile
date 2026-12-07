@@ -20,7 +20,9 @@ RUN poetry config virtualenvs.create false && \
     poetry install --only main --no-interaction --no-ansi
 
 # Copy application code
-COPY . .
+COPY app ./app
+COPY alembic ./alembic
+COPY alembic.ini .
 
 # Create non-root user for security
 RUN adduser --disabled-password --gecos "" appuser && \

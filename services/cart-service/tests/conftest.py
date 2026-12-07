@@ -3,6 +3,7 @@ from datetime import UTC, datetime, timedelta
 from uuid import UUID, uuid4
 
 import httpx
+import pytest
 import pytest_asyncio
 from jose import jwt
 from redis.asyncio import Redis
@@ -62,6 +63,14 @@ def access_token(user_id: UUID) -> str:
         settings.secret_key,
         algorithm=settings.algorithm,
     )
+
+
+@pytest.fixture(autouse=True)
+def session_verifier(monkeypatch):
+    async def valid_session(_token):
+        return None
+
+    monkeypatch.setattr("app.dependencies.verify_session", valid_session)
 
 
 @pytest_asyncio.fixture

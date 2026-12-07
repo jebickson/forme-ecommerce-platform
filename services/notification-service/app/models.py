@@ -67,7 +67,7 @@ class EmailDelivery(Base):
             name="uq_email_deliveries_event_recipient_channel",
         ),
         CheckConstraint(
-            "channel IN ('smtp', 'resend')",
+            "channel IN ('smtp', 'resend', 'brevo')",
             name="ck_email_deliveries_channel",
         ),
         CheckConstraint(
@@ -116,3 +116,9 @@ class EmailDelivery(Base):
         onupdate=func.now(),
         nullable=False,
     )
+
+
+class SecurityEmailReceipt(Base):
+    __tablename__ = "security_email_receipts"
+
+    event_id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True)

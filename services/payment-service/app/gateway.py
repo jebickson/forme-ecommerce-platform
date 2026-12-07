@@ -4,6 +4,7 @@ import hmac
 from typing import Any
 
 import razorpay
+from razorpay.errors import BadRequestError
 
 from app.config import settings
 
@@ -13,6 +14,10 @@ class GatewayError(Exception):
 
 
 class InvalidSignature(Exception):
+    pass
+
+
+class RefundRejected(GatewayError):
     pass
 
 
@@ -85,6 +90,8 @@ class RazorpayGateway:
         payment_id: str,
         amount_paise: int,
         receipt: str,
+        *,
+        reason: str = "Order reservation expired before payment confirmation",
     ) -> dict[str, Any]:
         try:
             result = await asyncio.to_thread(
@@ -93,11 +100,24 @@ class RazorpayGateway:
                 {
                     "amount": amount_paise,
                     "notes": {
-                        "reason": "Order reservation expired before payment confirmation",
+                        "reason": reason,
                         "payment_attempt": receipt,
                     },
                 },
+                headers={"X-Refund-Idempotency": receipt},
+                timeout=10,
             )
+        except BadRequestError as error:
+            # Conflicts and other ambiguous responses must keep the same
+            # idempotency key, since an earlier attempt may have succeeded.
+            description = str(error).casefold()
+            if any(message in description for message in (
+                "refund amount provided is greater than amount captured",
+                "amount must be at least",
+                "payment has been fully refunded already",
+            )):
+                raise RefundRejected("Razorpay rejected the refund request.") from error
+            raise GatewayError("Razorpay refund could not be initiated.") from error
         except Exception as error:
             raise GatewayError("Razorpay refund could not be initiated.") from error
         if not isinstance(result, dict) or not isinstance(result.get("id"), str):
@@ -106,7 +126,7 @@ class RazorpayGateway:
 
     async def fetch_refund(self, refund_id: str) -> dict[str, Any]:
         try:
-            result = await asyncio.to_thread(self._client.refund.fetch, refund_id)
+            result = await asyncio.to_thread(self._client.refund.fetch, refund_id, timeout=10)
         except Exception as error:
             raise GatewayError("Razorpay refund status is temporarily unavailable.") from error
         if not isinstance(result, dict):

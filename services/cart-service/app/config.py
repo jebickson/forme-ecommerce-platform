@@ -14,6 +14,7 @@ class Settings(BaseSettings):
     algorithm: str = "HS256"
     redis_url: str = "redis://localhost:6379/1"
     product_service_url: str = "http://localhost:8002"
+    user_service_url: str = "http://localhost:8001"
     cart_key_prefix: str = "forme:cart:v1"
     cart_ttl_seconds: int = Field(default=2_592_000, ge=60)
     max_cart_items: int = Field(default=100, ge=1, le=500)

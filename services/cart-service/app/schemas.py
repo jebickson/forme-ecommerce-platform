@@ -36,6 +36,14 @@ class CartRecord(BaseModel):
     quantity: int = Field(ge=1)
     is_available: bool = True
 
+    @field_validator("product", mode="before")
+    @classmethod
+    def restore_empty_images(cls, product):
+        # Redis Lua cjson re-encodes an empty array as an empty object.
+        if isinstance(product, dict) and product.get("image_urls") == {}:
+            return {**product, "image_urls": []}
+        return product
+
 
 class CartAddRequest(InputModel):
     product_id: UUID

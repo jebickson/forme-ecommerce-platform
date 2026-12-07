@@ -7,7 +7,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.config import settings
 from app.database import engine
 from app.outbox import UserOutboxPublisher
-from app.routers import auth, users
+from app.routers import auth, password_reset, users, wishlist
 
 
 @asynccontextmanager
@@ -42,8 +42,11 @@ app.add_middleware(
 )
 
 app.include_router(auth.router)
+app.include_router(wishlist.router)
+app.include_router(password_reset.router)
 app.include_router(users.router)
 app.include_router(users.internal_router)
+app.include_router(users.admin_router)
 
 
 @app.get("/health", tags=["Health"])

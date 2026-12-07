@@ -2,9 +2,6 @@ import uuid
 from collections.abc import AsyncIterator
 
 import pytest_asyncio
-from app.database import Base, get_db
-from app.dependencies import get_current_user_id
-from app.main import app
 from httpx import ASGITransport, AsyncClient
 from sqlalchemy.ext.asyncio import (
     AsyncSession,
@@ -12,6 +9,10 @@ from sqlalchemy.ext.asyncio import (
     create_async_engine,
 )
 from sqlalchemy.pool import StaticPool
+
+from app.database import Base, get_db
+from app.dependencies import get_current_user_id
+from app.main import app
 
 
 @pytest_asyncio.fixture

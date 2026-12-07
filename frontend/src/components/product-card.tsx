@@ -6,21 +6,23 @@ import { ArrowUpRight, Check, Package2, Plus } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 
+import { FavoriteButton } from "@/components/wishlist-controls";
+import { RatingLabel } from "@/components/reviews";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { ApiError } from "@/lib/api";
+import { ApiError, apiFetch } from "@/lib/api";
 import { formatPrice } from "@/lib/format";
 import { useCart } from "@/lib/use-cart";
 import type { Product } from "@/lib/types";
 
-export function ProductCard({ product, index = 0 }: { product: Product; index?: number }) {
+export function ProductCard({ product, index = 0, showActions = true, trackRecommendation = false }: { product: Product; index?: number; showActions?: boolean; trackRecommendation?: boolean }) {
   const [imageFailed, setImageFailed] = useState(false);
-  const { addItem } = useCart();
+  const { addItem, isAdding } = useCart();
   const imageUrl = product.image_urls[0];
   const inStock = product.stock_quantity > 0;
   const added = async () => {
     try {
-      await addItem(product);
+      if (!await addItem(product)) return;
       toast.success(`${product.name} added to your bag.`);
     } catch (error) {
       toast.error(
@@ -28,6 +30,23 @@ export function ProductCard({ product, index = 0 }: { product: Product; index?: 
           ? error.message
           : "We couldn’t add this piece to your bag.",
       );
+    }
+  };
+  const trackClick = () => {
+    if (typeof window !== "undefined") {
+      const query = new URLSearchParams(window.location.search).get("q")?.trim();
+      if (query) {
+        void apiFetch("/api/search/click", {
+          method: "POST",
+          body: JSON.stringify({ query, product_id: product.id }),
+        }).catch(() => undefined);
+      }
+    }
+    if (trackRecommendation) {
+      void apiFetch("/api/recommendations/activity", {
+        method: "POST",
+        body: JSON.stringify({ product_id: product.id, event_type: "click" }),
+      }).catch(() => undefined);
     }
   };
 
@@ -38,6 +57,7 @@ export function ProductCard({ product, index = 0 }: { product: Product; index?: 
           aria-label={`View ${product.name}`}
           className="absolute inset-0 z-10"
           href={`/products/${product.id}`}
+          onClick={trackClick}
         />
         {imageUrl && !imageFailed ? (
           <Image
@@ -63,11 +83,13 @@ export function ProductCard({ product, index = 0 }: { product: Product; index?: 
             {inStock ? "In stock" : "Sold out"}
           </Badge>
         </div>
-        {inStock && (
+        {showActions && <FavoriteButton id={product.id} name={product.name} className="absolute right-3 top-3 z-20" />}
+        {showActions && inStock && (
           <Button
             aria-label={`Add ${product.name} to bag`}
             className="absolute bottom-3 right-3 z-20 size-10 rounded-full bg-background shadow-md transition duration-300 hover:bg-primary hover:text-primary-foreground sm:translate-y-2 sm:opacity-0 sm:group-hover:translate-y-0 sm:group-hover:opacity-100"
             onClick={() => void added()}
+            disabled={isAdding}
             size="icon"
             variant="secondary"
           >
@@ -87,6 +109,7 @@ export function ProductCard({ product, index = 0 }: { product: Product; index?: 
           <Link
             className="line-clamp-1 text-sm font-medium tracking-[-0.01em] transition-colors hover:text-primary sm:text-base"
             href={`/products/${product.id}`}
+            onClick={trackClick}
           >
             {product.name}
           </Link>
@@ -100,9 +123,13 @@ export function ProductCard({ product, index = 0 }: { product: Product; index?: 
               "Currently unavailable"
             )}
           </p>
+          <RatingLabel id={product.id} />
         </div>
-        <span className="shrink-0 pt-0.5 text-sm font-semibold tabular-nums">
+        <span className="shrink-0 pt-0.5 text-right text-sm font-semibold tabular-nums">
           {formatPrice(product.price)}
+          {product.compare_at_price && Number(product.compare_at_price) > Number(product.price) && (
+            <span className="ml-1.5 text-xs font-normal text-muted-foreground line-through">{formatPrice(product.compare_at_price)}</span>
+          )}
         </span>
       </div>
     </article>

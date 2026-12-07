@@ -31,11 +31,10 @@ export const useCartStore = create<CartState>()(
       mergeId: "",
       addItem: (product, quantity = 1) => {
         const addition = Math.floor(quantity);
-        if (product.stock_quantity < 1 || addition < 1) return false;
+        if (!Number.isInteger(quantity) || addition < 1 || addition > 100) return false;
         const current = get().items.find((item) => item.product.id === product.id);
         if (
-          current &&
-          current.quantity + addition > product.stock_quantity
+          (current?.quantity ?? 0) + addition > Math.min(product.stock_quantity, 100)
         ) {
           return false;
         }
@@ -71,6 +70,7 @@ export const useCartStore = create<CartState>()(
                     ...item,
                     quantity: Math.min(
                       item.product.stock_quantity,
+                      100,
                       Math.max(1, Math.floor(quantity)),
                     ),
                   }

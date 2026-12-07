@@ -158,9 +158,12 @@ services:
     ports:
       - "8001:8001"
     environment:
+      PASSWORD_RESET_SIGNING_KEY: ${PASSWORD_RESET_SIGNING_KEY:-}
+      PASSWORD_RESET_MAIL_TOKEN: ${PASSWORD_RESET_MAIL_TOKEN:-}
       DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres}@postgres-users:5432/users_db
       REDIS_URL: redis://redis:6379
       SECRET_KEY: ${SECRET_KEY:-local-dev-secret-key}
+      ADMIN_USER_IDS: ${ADMIN_USER_IDS:-}
       USER_SERVICE_TOKEN: ${USER_SERVICE_TOKEN:-local-dev-user-service-token}
       RABBITMQ_HOST: rabbitmq
       RABBITMQ_PORT: 5672
@@ -186,6 +189,12 @@ services:
     ports:
       - "8002:8002"
     environment:
+      USER_SERVICE_URL: http://user-service:8001
+      ORDER_SERVICE_URL: http://order-service:8004
+      REDIS_URL: redis://redis:6379/2
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_USER: ${RABBITMQ_APP_USER:-forme}
+      RABBITMQ_PASSWORD: ${RABBITMQ_APP_PASSWORD:-${RABBITMQ_PASSWORD:-guest}}
       DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres}@postgres-products:5432/products_db
       SECRET_KEY: ${SECRET_KEY:-local-dev-secret-key}
       ALGORITHM: ${ALGORITHM:-HS256}
@@ -194,6 +203,8 @@ services:
       DEBUG: "false"
     depends_on:
       postgres-products:
+        condition: service_healthy
+      redis:
         condition: service_healthy
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8002/health', timeout=3)"]
@@ -209,6 +220,7 @@ services:
     ports:
       - "8003:8003"
     environment:
+      USER_SERVICE_URL: http://user-service:8001
       REDIS_URL: redis://redis:6379/1
       PRODUCT_SERVICE_URL: http://product-service:8002
       SECRET_KEY: ${SECRET_KEY:-local-dev-secret-key}
@@ -234,14 +246,28 @@ services:
     ports:
       - "8004:8004"
     environment:
+      USER_SERVICE_URL: http://user-service:8001
       DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres}@postgres-orders:5432/orders_db
       SECRET_KEY: ${SECRET_KEY:-local-dev-secret-key}
       ALGORITHM: ${ALGORITHM:-HS256}
+      ADMIN_USER_IDS: ${ADMIN_USER_IDS:-}
       PRODUCT_SERVICE_URL: http://product-service:8002
       CART_SERVICE_URL: http://cart-service:8003
+      PAYMENT_SERVICE_URL: http://payment-service:8005
+      DELIVERY_SERVICE_URL: http://delivery-service:8006
+      ORDER_DELIVERY_TOKEN: ${ORDER_DELIVERY_TOKEN:-}
       INTERNAL_SERVICE_TOKEN: ${INTERNAL_SERVICE_TOKEN:-local-dev-internal-token}
       PAYMENT_SERVICE_TOKEN: ${PAYMENT_SERVICE_TOKEN:-local-dev-payment-token}
+      ORDER_REFUND_TOKEN: ${ORDER_REFUND_TOKEN:-}
       RESERVATION_TTL_SECONDS: 900
+      RETURN_WINDOW_DAYS: ${RETURN_WINDOW_DAYS:-30}
+      INVOICE_STORAGE_PATH: /var/lib/jebicksonshop/invoices
+      INVOICE_BUSINESS_NAME: ${INVOICE_BUSINESS_NAME:-JebicksonShop}
+      INVOICE_BUSINESS_ADDRESS: ${INVOICE_BUSINESS_ADDRESS:-}
+      INVOICE_BUSINESS_EMAIL: ${INVOICE_BUSINESS_EMAIL:-}
+      INVOICE_BUSINESS_PHONE: ${INVOICE_BUSINESS_PHONE:-}
+      INVOICE_GST_NUMBER: ${INVOICE_GST_NUMBER:-}
+      INVOICE_SERVICE_TOKEN: ${INVOICE_SERVICE_TOKEN:-local-dev-invoice-service-token}
       RECONCILE_INTERVAL_SECONDS: 20
       REQUEST_CONNECT_TIMEOUT: 1.5
       REQUEST_READ_TIMEOUT: 5
@@ -258,6 +284,8 @@ services:
         condition: service_healthy
       rabbitmq:
         condition: service_healthy
+    volumes:
+      - invoice_files_data:/var/lib/jebicksonshop/invoices
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8004/health', timeout=3)"]
       interval: 30s
@@ -272,11 +300,14 @@ services:
     ports:
       - "8005:8005"
     environment:
+      USER_SERVICE_URL: http://user-service:8001
       DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres}@postgres-payments:5432/payments_db
       SECRET_KEY: ${SECRET_KEY:-local-dev-secret-key}
       ALGORITHM: ${ALGORITHM:-HS256}
+      ADMIN_USER_IDS: ${ADMIN_USER_IDS:-}
       ORDER_SERVICE_URL: http://order-service:8004
       PAYMENT_SERVICE_TOKEN: ${PAYMENT_SERVICE_TOKEN:-local-dev-payment-token}
+      ORDER_REFUND_TOKEN: ${ORDER_REFUND_TOKEN:-}
       RAZORPAY_KEY_ID: ${RAZORPAY_KEY_ID:?Set RAZORPAY_KEY_ID to an rzp_test_ key}
       RAZORPAY_KEY_SECRET: ${RAZORPAY_KEY_SECRET:?Set RAZORPAY_KEY_SECRET to a Test Mode secret}
       RAZORPAY_WEBHOOK_SECRET: ${RAZORPAY_WEBHOOK_SECRET:-}
@@ -307,6 +338,8 @@ services:
     ports:
       - "8006:8006"
     environment:
+      USER_SERVICE_URL: http://user-service:8001
+      ORDER_DELIVERY_TOKEN: ${ORDER_DELIVERY_TOKEN:-}
       DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres}@postgres-delivery:5432/delivery_db
       SECRET_KEY: ${SECRET_KEY:-local-dev-secret-key}
       ALGORITHM: ${ALGORITHM:-HS256}
@@ -345,10 +378,14 @@ services:
     ports:
       - "8007:8007"
     environment:
+      PASSWORD_RESET_MAIL_TOKEN: ${PASSWORD_RESET_MAIL_TOKEN:-}
       DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres}@postgres-notifications:5432/notifications_db
       SECRET_KEY: ${SECRET_KEY:-local-dev-secret-key}
       ALGORITHM: ${ALGORITHM:-HS256}
+      ADMIN_USER_IDS: ${ADMIN_USER_IDS:-}
       USER_SERVICE_URL: http://user-service:8001
+      ORDER_SERVICE_URL: http://order-service:8004
+      INVOICE_SERVICE_TOKEN: ${INVOICE_SERVICE_TOKEN:-local-dev-invoice-service-token}
       USER_SERVICE_TOKEN: ${USER_SERVICE_TOKEN:-local-dev-user-service-token}
       PUBLIC_FRONTEND_URL: ${PUBLIC_FRONTEND_URL:-http://localhost:3000}
       RABBITMQ_HOST: rabbitmq
@@ -363,17 +400,23 @@ services:
       SMTP_USE_TLS: ${SMTP_USE_TLS:-false}
       SMTP_STARTTLS: ${SMTP_STARTTLS:-false}
       EMAIL_FROM: ${EMAIL_FROM:-hello@forme.local}
-      EMAIL_FROM_NAME: ${EMAIL_FROM_NAME:-Forme}
+      EMAIL_FROM_NAME: ${EMAIL_FROM_NAME:-JebicksonShop}
       EMAIL_DELIVERY_POLL_SECONDS: ${EMAIL_DELIVERY_POLL_SECONDS:-2}
       EMAIL_REQUEST_TIMEOUT_SECONDS: ${EMAIL_REQUEST_TIMEOUT_SECONDS:-8}
       EMAIL_MAX_RETRIES: ${EMAIL_MAX_RETRIES:-5}
       EMAIL_RETRY_BASE_SECONDS: ${EMAIL_RETRY_BASE_SECONDS:-5}
       EMAIL_RETRY_MAX_SECONDS: ${EMAIL_RETRY_MAX_SECONDS:-900}
+      EMAIL_PROVIDER: ${EMAIL_PROVIDER:-resend}
       RESEND_ENABLED: ${RESEND_ENABLED:-false}
       RESEND_API_KEY: ${RESEND_API_KEY:-}
       RESEND_FROM_EMAIL: ${RESEND_FROM_EMAIL:-onboarding@resend.dev}
-      RESEND_FROM_NAME: ${RESEND_FROM_NAME:-Forme}
+      RESEND_FROM_NAME: ${RESEND_FROM_NAME:-JebicksonShop}
       RESEND_TEST_RECIPIENT: ${RESEND_TEST_RECIPIENT:-}
+      BREVO_ENABLED: ${BREVO_ENABLED:-false}
+      BREVO_API_KEY: ${BREVO_API_KEY:-}
+      BREVO_SENDER_EMAIL: ${BREVO_SENDER_EMAIL:-}
+      BREVO_SENDER_NAME: ${BREVO_SENDER_NAME:-JebicksonShop}
+      BREVO_TEST_RECIPIENT: ${BREVO_TEST_RECIPIENT:-}
     depends_on:
       postgres-notifications:
         condition: service_healthy
@@ -382,6 +425,8 @@ services:
       mailpit:
         condition: service_started
       user-service:
+        condition: service_healthy
+      order-service:
         condition: service_healthy
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8007/health', timeout=3)"]
@@ -399,4 +444,5 @@ volumes:
   postgres_notifications_data:
   redis_data:
   rabbitmq_data:
+  invoice_files_data:
 

@@ -18,11 +18,14 @@ ROOT_ENV_FILE = next(
 class Settings(BaseSettings):
     app_name: str = "payment-service"
     debug: bool = False
+    user_service_url: str = "http://localhost:8001"
     database_url: str = (
         "postgresql+asyncpg://postgres:postgres@localhost:5435/payments_db"
     )
     secret_key: str = Field(default="local-dev-secret-key", min_length=16)
     algorithm: str = "HS256"
+    admin_user_ids: str = ""
+    order_refund_token: str = ""
     order_service_url: str = "http://localhost:8004"
     payment_service_token: str = Field(
         default="local-dev-payment-token",

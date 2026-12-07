@@ -13,7 +13,10 @@ from app.config import settings
 from app.database import engine, get_db
 from app.outbox import OrderOutboxPublisher
 from app.reconciler import reconciliation_loop
-from app.routers import addresses, orders, payments
+from app.routers import after_sales, addresses, orders, payments, recommendations
+from app.routers import invoices
+from app.routers import analytics
+from app.coupons import router as coupons_router
 
 logger = logging.getLogger(__name__)
 
@@ -38,6 +41,7 @@ async def lifespan(app: FastAPI):
     tasks = [
         asyncio.create_task(reconciliation_loop(clients)),
         asyncio.create_task(publisher.run()),
+        asyncio.create_task(invoices.consume_payment_events()),
     ]
     try:
         yield
@@ -63,8 +67,16 @@ app = FastAPI(
     lifespan=lifespan,
 )
 app.include_router(addresses.router)
+app.include_router(coupons_router)
 app.include_router(orders.router)
+app.include_router(recommendations.router)
+app.include_router(after_sales.router)
+app.include_router(after_sales.admin_router)
+app.include_router(orders.admin_router)
 app.include_router(payments.router)
+app.include_router(invoices.router)
+app.include_router(invoices.admin_router)
+app.include_router(analytics.router)
 
 
 @app.get("/health", tags=["Health"])

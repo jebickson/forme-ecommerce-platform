@@ -24,6 +24,8 @@ class InputModel(BaseModel):
 class CategoryCreate(InputModel):
     name: CategoryName
     description: str | None = Field(default=None, max_length=500)
+    image_url: HttpUrl | None = None
+    parent_id: uuid.UUID | None = None
 
     @field_validator("name")
     @classmethod
@@ -37,6 +39,8 @@ class CategoryCreate(InputModel):
 class CategoryUpdate(InputModel):
     name: CategoryName | None = None
     description: str | None = Field(default=None, max_length=500)
+    image_url: HttpUrl | None = None
+    parent_id: uuid.UUID | None = None
 
     @field_validator("name")
     @classmethod
@@ -51,8 +55,10 @@ class CategoryUpdate(InputModel):
 
 class CategoryResponse(BaseModel):
     id: uuid.UUID
+    parent_id: uuid.UUID | None = None
     name: str
     description: str | None
+    image_url: HttpUrl | None
     created_at: datetime
     updated_at: datetime
 
@@ -64,9 +70,28 @@ class ProductCreate(InputModel):
     description: str | None = Field(default=None, max_length=2000)
     sku: ProductSku
     price: Decimal = Field(ge=0, max_digits=10, decimal_places=2)
-    stock_quantity: int = Field(default=0, ge=0)
+    compare_at_price: Decimal | None = Field(default=None, ge=0, max_digits=10, decimal_places=2)
+    stock_quantity: int = Field(default=0, ge=0, le=2_147_483_647)
     category_id: uuid.UUID | None = None
     image_urls: list[HttpUrl] = Field(default_factory=list, max_length=20)
+    tags: list[str] = Field(default_factory=list, max_length=30)
+    attributes: dict[str, str] = Field(default_factory=dict, max_length=30)
+
+    @field_validator("tags")
+    @classmethod
+    def normalize_tags(cls, value: list[str]) -> list[str]:
+        tags = list(dict.fromkeys(tag.strip() for tag in value if tag.strip()))
+        if any(len(tag) > 60 for tag in tags):
+            raise ValueError("Product tags must be 60 characters or fewer.")
+        return tags
+
+    @field_validator("attributes")
+    @classmethod
+    def validate_attributes(cls, value: dict[str, str]) -> dict[str, str]:
+        normalized = {key.strip(): item.strip() for key, item in value.items()}
+        if any(not key or len(key) > 60 or len(item) > 200 for key, item in normalized.items()):
+            raise ValueError("Product attribute names must be 1–60 characters and values 200 characters or fewer.")
+        return normalized
 
     @field_validator("name", "sku")
     @classmethod
@@ -87,9 +112,33 @@ class ProductUpdate(InputModel):
         max_digits=10,
         decimal_places=2,
     )
-    stock_quantity: int | None = Field(default=None, ge=0)
+    compare_at_price: Decimal | None = Field(default=None, ge=0, max_digits=10, decimal_places=2)
+    stock_quantity: int | None = Field(default=None, ge=0, le=2_147_483_647)
+    expected_stock_quantity: int | None = Field(default=None, ge=0, le=2_147_483_647)
     category_id: uuid.UUID | None = None
     image_urls: list[HttpUrl] | None = Field(default=None, max_length=20)
+    tags: list[str] | None = Field(default=None, max_length=30)
+    attributes: dict[str, str] | None = Field(default=None, max_length=30)
+
+    @field_validator("tags")
+    @classmethod
+    def normalize_optional_tags(cls, value: list[str] | None) -> list[str] | None:
+        if value is None:
+            return None
+        tags = list(dict.fromkeys(tag.strip() for tag in value if tag.strip()))
+        if any(len(tag) > 60 for tag in tags):
+            raise ValueError("Product tags must be 60 characters or fewer.")
+        return tags
+
+    @field_validator("attributes")
+    @classmethod
+    def validate_optional_attributes(cls, value: dict[str, str] | None) -> dict[str, str] | None:
+        if value is None:
+            return None
+        normalized = {key.strip(): item.strip() for key, item in value.items()}
+        if any(not key or len(key) > 60 or len(item) > 200 for key, item in normalized.items()):
+            raise ValueError("Product attribute names must be 1–60 characters and values 200 characters or fewer.")
+        return normalized
 
     @field_validator("name", "sku")
     @classmethod
@@ -109,6 +158,8 @@ class ProductUpdate(InputModel):
                 "price",
                 "stock_quantity",
                 "image_urls",
+                "tags",
+                "attributes",
             }
             if any(value.get(field) is None for field in non_nullable & value.keys()):
                 raise ValueError("Non-nullable fields cannot be null")
@@ -122,8 +173,11 @@ class ProductResponse(BaseModel):
     description: str | None
     sku: str
     price: Decimal
+    compare_at_price: Decimal | None = None
     stock_quantity: int
     image_urls: list[HttpUrl]
+    tags: list[str]
+    attributes: dict[str, str]
     created_at: datetime
     updated_at: datetime
 
@@ -135,6 +189,7 @@ class ProductPage(BaseModel):
     total: int
     offset: int
     limit: int
+    facets: dict[str, object] = Field(default_factory=dict)
 
 
 class InventoryReservationItem(InputModel):
@@ -168,7 +223,7 @@ class InventoryReservationRequest(InputModel):
 
 
 class InventoryReleaseRequest(InputModel):
-    reason: str = Field(pattern="^(cancelled|expired)$")
+    reason: str = Field(pattern="^(cancelled|expired|restocked)$")
 
 
 class InventoryCommitResponse(BaseModel):

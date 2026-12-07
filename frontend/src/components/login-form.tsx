@@ -3,6 +3,7 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useQueryClient } from "@tanstack/react-query";
 import { Eye, EyeOff, LoaderCircle } from "lucide-react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { useForm } from "react-hook-form";
@@ -14,10 +15,11 @@ import { ApiError, apiFetch } from "@/lib/api";
 import { loginSchema, type LoginValues } from "@/lib/schemas";
 import type { User } from "@/lib/types";
 
-export function LoginForm() {
+export function LoginForm({ admin = false }: { admin?: boolean }) {
   const router = useRouter();
   const queryClient = useQueryClient();
   const [showPassword, setShowPassword] = useState(false);
+  const [adminError, setAdminError] = useState("");
   const {
     register,
     handleSubmit,
@@ -25,15 +27,30 @@ export function LoginForm() {
   } = useForm<LoginValues>({ resolver: zodResolver(loginSchema) });
 
   async function onSubmit(values: LoginValues) {
+    if (admin) setAdminError("");
     try {
-      const user = await apiFetch<User>("/api/auth/login", {
+      const user = await apiFetch<User>(admin ? "/api/admin/login" : "/api/auth/login", {
         method: "POST",
         body: JSON.stringify(values),
       });
+      if (admin) queryClient.clear();
       queryClient.setQueryData(["current-user"], user);
       toast.success(`Welcome back, ${user.first_name}.`);
-      router.replace("/account");
+      if (admin) {
+        window.location.replace("/admin");
+      } else {
+        const next = new URLSearchParams(window.location.search).get("next");
+        router.replace(next && /^(?:\/wishlist|\/products(?:\/[a-z0-9-]+)?|\/categories(?:\/[a-z0-9-]+)?|\/)$/i.test(next) ? next : "/account");
+      }
     } catch (error) {
+      if (admin) {
+        setAdminError(error instanceof ApiError
+          ? error.status === 403
+            ? "Access denied. This JebicksonShop account does not have administrator access."
+            : error.message
+          : "Unable to sign in. Please try again.");
+        return;
+      }
       toast.error(
         error instanceof ApiError ? error.message : "We couldn’t sign you in.",
       );
@@ -41,7 +58,7 @@ export function LoginForm() {
   }
 
   return (
-    <form className="space-y-5" noValidate onSubmit={handleSubmit(onSubmit)}>
+    <form method="post" className="space-y-5" noValidate onSubmit={handleSubmit(onSubmit)}>
       <div>
         <label className="form-label" htmlFor="email">Email address</label>
         <Input
@@ -75,7 +92,11 @@ export function LoginForm() {
           </button>
         </div>
         {errors.password && <p className="field-error">{errors.password.message}</p>}
+        <Link className="mt-2 inline-block text-sm font-medium text-primary hover:underline" href="/forgot-password">
+          Forgot password?
+        </Link>
       </div>
+      {adminError && <p className="field-error" role="alert">{adminError}</p>}
       <Button className="h-12 w-full rounded-xl text-sm" disabled={isSubmitting} type="submit">
         {isSubmitting ? <LoaderCircle className="size-4 animate-spin" /> : null}
         {isSubmitting ? "Signing you in…" : "Sign in"}

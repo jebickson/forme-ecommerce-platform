@@ -31,9 +31,16 @@ async def get_category(
 async def create_category(
     data: CategoryCreate,
     service: CatalogServiceDep,
-    _user_id: AdminUser,
+    admin_user_id: AdminUser,
 ) -> CategoryResponse:
     category = await service.create_category(data)
+    await service.record_admin_action(
+        admin_user_id,
+        "category.created",
+        "category",
+        category.id,
+        {"name": category.name},
+    )
     return CategoryResponse.model_validate(category)
 
 
@@ -42,9 +49,16 @@ async def update_category(
     category_id: uuid.UUID,
     data: CategoryUpdate,
     service: CatalogServiceDep,
-    _user_id: AdminUser,
+    admin_user_id: AdminUser,
 ) -> CategoryResponse:
     category = await service.update_category(category_id, data)
+    await service.record_admin_action(
+        admin_user_id,
+        "category.updated",
+        "category",
+        category.id,
+        {"name": category.name},
+    )
     return CategoryResponse.model_validate(category)
 
 
@@ -52,7 +66,15 @@ async def update_category(
 async def delete_category(
     category_id: uuid.UUID,
     service: CatalogServiceDep,
-    _user_id: AdminUser,
+    admin_user_id: AdminUser,
 ) -> Response:
+    category = await service.get_category(category_id)
     await service.delete_category(category_id)
+    await service.record_admin_action(
+        admin_user_id,
+        "category.deleted",
+        "category",
+        category_id,
+        {"name": category.name},
+    )
     return Response(status_code=status.HTTP_204_NO_CONTENT)

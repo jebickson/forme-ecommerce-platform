@@ -13,7 +13,7 @@ export default function LoginPage() {
       eyebrow="Welcome back"
       footer={
         <>
-          New to Forme?{" "}
+          New to JebicksonShop?{" "}
           <Link className="font-semibold text-foreground hover:text-primary" href="/register">
             Create an account
           </Link>

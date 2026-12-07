@@ -1,6 +1,7 @@
 from typing import Annotated
 from uuid import UUID
 
+import httpx
 from fastapi import Depends, HTTPException, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from jose import JWTError, jwt
@@ -35,9 +36,26 @@ async def get_current_user_id(
         subject = payload.get("sub")
         if not isinstance(subject, str):
             raise _unauthorized()
-        return UUID(subject)
+        user_id = UUID(subject)
     except (JWTError, ValueError):
         raise _unauthorized() from None
+
+    await verify_session(token)
+    return user_id
+
+
+async def require_admin(user_id: Annotated[UUID, Depends(get_current_user_id)]) -> UUID:
+    allowed_ids = {
+        value.strip().lower()
+        for value in settings.admin_user_ids.split(",")
+        if value.strip()
+    }
+    if str(user_id).lower() not in allowed_ids:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="This operation is restricted to configured administrators.",
+        )
+    return user_id
 
 
 def _unauthorized() -> HTTPException:
@@ -49,4 +67,20 @@ def _unauthorized() -> HTTPException:
 
 
 UserId = Annotated[UUID, Depends(get_current_user_id)]
+AdminUserId = Annotated[UUID, Depends(require_admin)]
 AccessToken = Annotated[str, Depends(get_access_token)]
+
+
+async def verify_session(token: str) -> None:
+    try:
+        async with httpx.AsyncClient(timeout=3) as client:
+            response = await client.get(
+                settings.user_service_url.rstrip("/") + "/auth/session",
+                headers={"Authorization": f"Bearer {token}"},
+            )
+    except httpx.HTTPError as error:
+        raise HTTPException(status_code=503, detail="Session verification is temporarily unavailable.") from error
+    if response.status_code in {401, 403}:
+        raise HTTPException(status_code=401, detail="Your session has expired. Sign in again.")
+    if response.status_code != 204:
+        raise HTTPException(status_code=503, detail="Session verification is temporarily unavailable.")

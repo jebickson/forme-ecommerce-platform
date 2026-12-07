@@ -5,3 +5,6 @@ __pycache__
 tests
 *.py[cod]
 .env
+.env.*
+**/.env
+**/.env.*

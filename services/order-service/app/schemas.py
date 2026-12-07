@@ -135,6 +135,8 @@ class AddressResponse(BaseModel):
 
 class OrderCreate(InputModel):
     address_id: UUID
+    coupon_code: str | None = Field(default=None, min_length=3, max_length=32, pattern=r"^[A-Za-z0-9][A-Za-z0-9_-]{2,31}$")
+    expected_discount: Decimal | None = Field(default=None, ge=0, max_digits=12, decimal_places=2)
 
 
 class ProductSnapshot(BaseModel):
@@ -194,7 +196,7 @@ class ReservationResponse(BaseModel):
 
 
 class ReservationReleaseRequest(InputModel):
-    reason: Literal["cancelled", "expired"]
+    reason: Literal["cancelled", "expired", "restocked"]
 
 
 class AddressSnapshot(BaseModel):
@@ -246,6 +248,8 @@ class OrderResponse(BaseModel):
     status: OrderStatus
     currency: Literal["INR"]
     subtotal: Decimal
+    coupon_code: str | None = None
+    discount_amount: Decimal = Decimal("0.00")
     shipping_address: AddressSnapshot
     reservation_expires_at: datetime
     failure_reason: str | None
@@ -263,6 +267,17 @@ class CreateOrderResponse(BaseModel):
 
 class OrderPage(BaseModel):
     items: list[OrderResponse]
+    total: int
+    offset: int
+    limit: int
+
+
+class AdminOrderResponse(OrderResponse):
+    user_id: UUID
+
+
+class AdminOrderPage(BaseModel):
+    items: list[AdminOrderResponse]
     total: int
     offset: int
     limit: int

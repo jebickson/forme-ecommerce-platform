@@ -8,9 +8,10 @@ from pydantic import ValidationError
 from app.clients import UserContactClient
 from app.config import rabbitmq_url, settings
 from app.database import AsyncSessionLocal
-from app.email import EmailSender, ResendEmailSender
+from app.email import BrevoEmailSender, EmailSender, ResendEmailSender
 from app.schemas import DomainEvent, UserContact
 from app.services import NotificationService
+from app.security_email import SECURITY_EVENTS, SecurityEmailEvent, send_security_email
 
 logger = logging.getLogger(__name__)
 
@@ -21,12 +22,14 @@ class NotificationEventConsumer:
         contacts: UserContactClient,
         email_sender: EmailSender,
         resend_sender: ResendEmailSender,
+        brevo_sender: BrevoEmailSender,
     ) -> None:
         self._connection: AbstractRobustConnection | None = None
         self._channel = None
         self._contacts = contacts
         self._email_sender = email_sender
         self._resend_sender = resend_sender
+        self._brevo_sender = brevo_sender
 
     @property
     def connected(self) -> bool:
@@ -79,6 +82,15 @@ class NotificationEventConsumer:
 
     async def _process_message(self, message: AbstractIncomingMessage) -> None:
         try:
+            if message.type in SECURITY_EVENTS:
+                event = SecurityEmailEvent.model_validate_json(message.body)
+                if message.message_id != str(event.event_id) or message.type != event.event_type:
+                    raise ValueError("Security event metadata does not match its payload.")
+                async with AsyncSessionLocal() as session:
+                    await send_security_email(session, event, self._contacts, self._brevo_sender)
+                    await session.commit()
+                await message.ack()
+                return
             event = DomainEvent.model_validate_json(message.body)
             if message.message_id != str(event.event_id):
                 raise ValueError("Message ID does not match the event ID.")
@@ -93,6 +105,7 @@ class NotificationEventConsumer:
                     contact,
                     self._email_sender,
                     self._resend_sender,
+                    self._brevo_sender,
                 )
                 await session.commit()
         except asyncio.CancelledError:

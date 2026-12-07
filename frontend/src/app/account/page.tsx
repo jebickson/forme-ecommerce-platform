@@ -1,5 +1,8 @@
 "use client";
 
+import { MyReviews } from "@/components/reviews";
+import { RecommendationPrivacy } from "@/components/recommendation-privacy";
+
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowRight, LoaderCircle, LogOut, ShieldCheck, UserRound } from "lucide-react";
@@ -57,8 +60,7 @@ export default function AccountPage() {
   async function signOut() {
     try {
       await apiFetch<{ message: string }>("/api/auth/logout", { method: "POST" });
-      queryClient.removeQueries({ queryKey: ["current-user"] });
-      queryClient.removeQueries({ queryKey: ["cart"] });
+      queryClient.clear();
       toast.success("You’re signed out.");
       router.replace("/");
     } catch (error) {
@@ -194,6 +196,8 @@ export default function AccountPage() {
         </span>
         <ArrowRight className="size-4 text-muted-foreground" />
       </Link>
+      <RecommendationPrivacy />
+      <MyReviews userId={user.id} />
     </div>
   );
 }

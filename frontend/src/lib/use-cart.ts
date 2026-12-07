@@ -1,6 +1,7 @@
 "use client";
 
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useState } from "react";
 
 import { ApiError, apiFetch, useCurrentUserQueryOptions } from "@/lib/api";
 import {
@@ -12,11 +13,14 @@ import {
 import type { CartResponse, Product } from "@/lib/types";
 import { useIsClient } from "@/lib/use-is-client";
 
+const pendingAdds = new Set<string>();
+
 export function useCart() {
   const isClient = useIsClient();
   const queryClient = useQueryClient();
   const currentUser = useQuery(useCurrentUserQueryOptions());
   const userId = currentUser.data?.id;
+  const [isAdding, setIsAdding] = useState(false);
   const guestItems = useCartStore((state) => state.items);
   const addGuestItem = useCartStore((state) => state.addItem);
   const removeGuestItem = useCartStore((state) => state.removeItem);
@@ -42,19 +46,33 @@ export function useCart() {
     ? cartQuery.data?.subtotal ?? "0.00"
     : cartSubtotal(guestItems);
 
-  async function addItem(product: Product, quantity = 1): Promise<void> {
-    if (!userId) {
-      if (!addGuestItem(product, quantity)) {
-        throw new ApiError("There isn’t enough stock to add that quantity.", 409);
+  async function addItem(product: Product, quantity = 1): Promise<boolean> {
+    const key = `${userId ?? "guest"}:${product.id}`;
+    if (pendingAdds.has(key)) return false;
+    pendingAdds.add(key);
+    setIsAdding(true);
+    try {
+      if (currentUser.isPending) throw new ApiError("Your session is loading. Try again in a moment.", 0);
+      if (currentUser.error) throw currentUser.error;
+      if (!userId) {
+        if (!addGuestItem(product, quantity)) {
+          throw new ApiError("There is not enough stock to add that quantity.", 409);
+        }
+        return true;
       }
-      return;
-    }
 
-    const cart = await apiFetch<CartResponse>("/api/cart/items", {
-      method: "POST",
-      body: JSON.stringify({ product_id: product.id, quantity }),
-    });
-    queryClient.setQueryData(["cart", userId], cart);
+      const cart = await apiFetch<CartResponse>("/api/cart/items", {
+        method: "POST",
+        body: JSON.stringify({ product_id: product.id, quantity }),
+      });
+      await queryClient.cancelQueries({ queryKey: ["cart", userId], exact: true });
+      queryClient.setQueryData(["cart", userId], cart);
+      void queryClient.invalidateQueries({ queryKey: ["cart", userId], exact: true });
+      return true;
+    } finally {
+      pendingAdds.delete(key);
+      setIsAdding(false);
+    }
   }
 
   async function setQuantity(productId: string, quantity: number): Promise<void> {
@@ -116,6 +134,7 @@ export function useCart() {
       (currentUser.isPending || (isAuthenticated && cartQuery.isPending)),
     error: currentUser.error ?? (isAuthenticated ? cartQuery.error : null),
     retry,
+    isAdding: isAdding || currentUser.isPending,
     addItem,
     setQuantity,
     removeItem,

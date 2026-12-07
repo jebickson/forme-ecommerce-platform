@@ -49,8 +49,16 @@ export const shippingAddressSchema = z.object({
 export const productFormSchema = z.object({
   name: z.string().trim().min(1).max(200),
   description: z.string().max(2000),
+  tags: z.string().max(1800),
+  attributes: z.string().max(4000).refine((value) => {
+    try {
+      const parsed: unknown = JSON.parse(value || "{}");
+      return typeof parsed === "object" && parsed !== null && !Array.isArray(parsed) && Object.values(parsed).every((item) => typeof item === "string");
+    } catch { return false; }
+  }, "Enter product attributes as a JSON object with text values."),
   sku: z.string().trim().min(1).max(64),
   price: z.number().finite().min(0).max(99_999_999.99),
+  compare_at_price: z.number().finite().min(0).max(99_999_999.99).nullable(),
   stock_quantity: z.number().int().min(0),
   category_id: z.string(),
   image_url: z
@@ -72,12 +80,17 @@ export const productCreateSchema = z.object({
   description: z.string().max(2000).nullable(),
   sku: z.string().trim().min(1).max(64),
   price: z.number().finite().min(0).max(99_999_999.99),
+  compare_at_price: z.number().finite().min(0).max(99_999_999.99).nullable().optional(),
   stock_quantity: z.number().int().min(0),
   category_id: z.uuid().nullable(),
   image_urls: z.array(safeImageUrl).max(20),
+  tags: z.array(z.string().trim().min(1).max(60)).max(30).default([]),
+  attributes: z.record(z.string(), z.string().max(200)).default({}),
 });
 
-export const productUpdateSchema = productCreateSchema.partial();
+export const productUpdateSchema = productCreateSchema.partial().extend({
+  expected_stock_quantity: z.number().int().min(0).optional(),
+});
 
 export type LoginValues = z.infer<typeof loginSchema>;
 export type RegisterValues = z.infer<typeof registerSchema>;

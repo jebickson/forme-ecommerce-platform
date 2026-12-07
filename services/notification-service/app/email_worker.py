@@ -1,4 +1,5 @@
 import asyncio
+import base64
 import logging
 import uuid
 from datetime import UTC, datetime, timedelta
@@ -9,6 +10,8 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from app.config import settings
 from app.database import AsyncSessionLocal
 from app.email import (
+    BrevoEmailSender,
+    EmailAttachment,
     EmailSender,
     ResendEmailSender,
     SendReceipt,
@@ -27,17 +30,57 @@ class EmailDeliveryWorker:
         self,
         smtp_sender: EmailSender,
         resend_sender: ResendEmailSender,
+        brevo_sender: BrevoEmailSender,
         session_factory: async_sessionmaker[AsyncSession] | None = None,
     ) -> None:
         self._senders = {
             "smtp": smtp_sender,
             "resend": resend_sender,
+            "brevo": brevo_sender,
         }
         self._session_factory = session_factory or AsyncSessionLocal
 
     async def run(self) -> None:
-        if settings.resend_enabled and not settings.resend_api_key:
+        logger.info(
+            "Email delivery worker configuration loaded.",
+            extra={
+                "smtp_enabled": bool(settings.smtp_host),
+                "resend_enabled": settings.resend_enabled,
+                "resend_api_key_configured": bool(settings.resend_api_key),
+                "resend_from_email": settings.resend_from_email,
+                "resend_test_recipient_configured": bool(
+                    settings.resend_test_recipient
+                ),
+                "brevo_enabled": settings.brevo_enabled,
+                "brevo_api_key_configured": bool(settings.brevo_api_key),
+                "brevo_sender_configured": bool(settings.brevo_sender_email),
+                "brevo_test_recipient_configured": bool(settings.brevo_test_recipient),
+                "email_provider": settings.email_provider,
+            },
+        )
+        if not settings.resend_enabled:
+            logger.warning("Resend delivery is disabled by RESEND_ENABLED.")
+        elif not settings.resend_api_key:
             logger.warning("Resend delivery disabled because its API key is missing.")
+        elif (
+            settings.resend_from_email.casefold() == "onboarding@resend.dev"
+            and not settings.resend_test_recipient
+        ):
+            logger.warning(
+                "Resend delivery disabled because RESEND_TEST_RECIPIENT is missing "
+                "for the restricted onboarding sender."
+            )
+        if settings.email_provider == "brevo":
+            if not settings.brevo_enabled:
+                logger.warning("Brevo delivery is disabled by BREVO_ENABLED.")
+            elif not settings.brevo_api_key:
+                logger.warning(
+                    "Brevo delivery is disabled because its API key is missing."
+                )
+            elif not settings.brevo_sender_email:
+                logger.warning(
+                    "Brevo delivery is disabled because its sender is missing."
+                )
         while True:
             try:
                 processed = await self.run_once()
@@ -102,6 +145,14 @@ class EmailDeliveryWorker:
             event_id = str(delivery.event_id)
             payload = dict(delivery.payload)
             notification_id = delivery.notification_id
+            attachments = tuple(
+                EmailAttachment(
+                    filename=item["filename"],
+                    content=base64.b64decode(item["content"], validate=True),
+                    content_type=item.get("content_type", "application/pdf"),
+                )
+                for item in payload.get("attachments", [])
+            )
             if channel == "smtp":
                 notification = await session.get(Notification, notification_id)
                 if notification is not None:
@@ -114,10 +165,11 @@ class EmailDeliveryWorker:
             receipt = await asyncio.wait_for(
                 sender.send(
                     recipient,
-                    payload["subject"],
-                    payload["html_body"],
-                    payload["text_body"],
+                    payload["subject"].replace("Forme", "JebicksonShop"),
+                    payload["html_body"].replace("Forme", "JebicksonShop").replace("forme<span", "jebicksonshop<span"),
+                    payload["text_body"].replace("Forme", "JebicksonShop"),
                     event_id,
+                    **({"attachments": attachments} if attachments else {}),
                 ),
                 timeout=settings.email_request_timeout_seconds,
             )

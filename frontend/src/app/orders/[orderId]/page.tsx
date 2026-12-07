@@ -1,25 +1,24 @@
 "use client";
 
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import {
   ArrowLeft,
   CircleCheck,
-  LoaderCircle,
   MapPin,
   PackageCheck,
   Truck,
 } from "lucide-react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
-import { useState } from "react";
-import { toast } from "sonner";
 
 import { EmptyState } from "@/components/empty-state";
+import { OrderAfterSales } from "@/components/order-after-sales";
+import { OrderReviewButton } from "@/components/reviews";
 import { PaymentButton } from "@/components/payment-button";
 import { SectionHeading } from "@/components/section-heading";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
-import { ApiError, cancelOrder, getOrder, getOrderShipment } from "@/lib/api";
+import { ApiError, getOrder, getOrderShipment } from "@/lib/api";
 import { formatPrice } from "@/lib/format";
 import type { OrderStatus, Shipment } from "@/lib/types";
 
@@ -36,35 +35,19 @@ const statusLabels: Record<OrderStatus, string> = {
 
 export default function OrderDetailPage() {
   const params = useParams<{ orderId: string }>();
-  const queryClient = useQueryClient();
-  const [isCancelling, setIsCancelling] = useState(false);
   const orderQuery = useQuery({
     queryKey: ["order", params.orderId],
     queryFn: () => getOrder(params.orderId),
     enabled: Boolean(params.orderId),
     retry: false,
   });
-
-  async function onCancel() {
-    if (!window.confirm("Cancel this order and release its inventory reservation?")) {
-      return;
-    }
-    setIsCancelling(true);
-    try {
-      const order = await cancelOrder(params.orderId);
-      queryClient.setQueryData(["order", params.orderId], order);
-      await queryClient.invalidateQueries({ queryKey: ["orders"] });
-      toast.success(
-        order.status === "cancellation_pending"
-          ? "Cancellation is being processed."
-          : "Your order has been cancelled.",
-      );
-    } catch (error) {
-      toast.error(error instanceof ApiError ? error.message : "The order couldn’t be cancelled.");
-    } finally {
-      setIsCancelling(false);
-    }
-  }
+  const delivered = useQuery({
+    queryKey: ["shipment", params.orderId],
+    queryFn: () => getOrderShipment(params.orderId),
+    enabled: orderQuery.data?.status === "paid",
+    retry: false,
+    select: (shipment) => shipment.status === "Delivered",
+  });
 
   if (orderQuery.isPending) {
     return (
@@ -81,12 +64,7 @@ export default function OrderDetailPage() {
       <div className="page-container max-w-4xl py-12">
         <EmptyState
           action={
-            <Button
-              className="rounded-full"
-              nativeButton={false}
-              render={<Link href="/orders" />}
-              variant="outline"
-            >
+            <Button className="rounded-full" nativeButton={false} render={<Link href="/orders" />} variant="outline">
               View your orders
             </Button>
           }
@@ -101,28 +79,12 @@ export default function OrderDetailPage() {
   const order = orderQuery.data;
   return (
     <div className="page-container max-w-4xl py-10 sm:py-14">
-      <Link
-        className="mb-7 inline-flex items-center gap-2 text-sm text-muted-foreground transition hover:text-foreground"
-        href="/orders"
-      >
+      <Link className="mb-7 inline-flex items-center gap-2 text-sm text-muted-foreground transition hover:text-foreground" href="/orders">
         <ArrowLeft className="size-4" /> All orders
       </Link>
       <SectionHeading
-        action={
-          order.status === "pending_payment" || order.status === "reservation_pending" ? (
-            <Button
-              className="rounded-full"
-              disabled={isCancelling}
-              onClick={() => void onCancel()}
-              variant="outline"
-            >
-              {isCancelling && <LoaderCircle className="size-4 animate-spin" />}
-              Cancel order
-            </Button>
-          ) : undefined
-        }
         description={`Placed ${new Date(order.created_at).toLocaleString("en-IN")}. ${
-          order.status === "paid" ? "Payment has been confirmed." : "Payment has not been taken."
+          order.payment_reference ? "Payment has been confirmed." : "Payment has not been taken."
         }`}
         eyebrow={`Order ${order.order_number}`}
         title={statusLabels[order.status]}
@@ -139,7 +101,8 @@ export default function OrderDetailPage() {
           <PaymentButton orderId={order.id} orderNumber={order.order_number} />
         </div>
       )}
-      {order.status === "paid" && <ShipmentTracking orderId={order.id} />}
+      {order.payment_reference && <ShipmentTracking orderId={order.id} />}
+      <OrderAfterSales order={order} />
       <div className="grid gap-5 md:grid-cols-[1fr_0.8fr]">
         <section className="rounded-[24px] border border-border bg-card p-5 sm:p-6">
           <div className="flex items-center gap-2">
@@ -157,6 +120,7 @@ export default function OrderDetailPage() {
                   <p className="mt-2 text-xs text-muted-foreground">
                     {formatPrice(item.unit_price)} each
                   </p>
+                  {delivered.data && <OrderReviewButton productId={item.product_id} orderId={order.id} />}
                 </div>
                 <span className="shrink-0 text-sm font-semibold tabular-nums">
                   {formatPrice(item.line_subtotal)}
@@ -165,9 +129,12 @@ export default function OrderDetailPage() {
             ))}
           </div>
           <div className="mt-4 flex justify-between border-t border-border pt-4 font-medium">
-            <span>Subtotal</span>
+            <span>{order.coupon_code ? "Payable total" : "Subtotal"}</span>
             <span className="tabular-nums">{formatPrice(order.subtotal)}</span>
           </div>
+          {order.coupon_code && <div className="mt-2 flex justify-between text-sm text-primary">
+            <span>Coupon {order.coupon_code}</span><span>−{formatPrice(order.discount_amount ?? "0")}</span>
+          </div>}
         </section>
 
         <div className="space-y-5">

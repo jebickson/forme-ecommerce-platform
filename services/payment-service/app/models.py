@@ -6,6 +6,7 @@ from sqlalchemy import (
     JSON,
     DateTime,
     ForeignKey,
+    Index,
     Integer,
     String,
     UniqueConstraint,
@@ -19,8 +20,10 @@ from app.database import Base
 
 class PaymentAttempt(Base):
     __tablename__ = "payment_attempts"
+    __mapper_args__ = {"eager_defaults": True}
     __table_args__ = (
         UniqueConstraint("order_id", name="uq_payment_attempts_order_id"),
+        Index("ix_payment_attempts_created_status", "created_at", "status"),
         UniqueConstraint(
             "user_id",
             "idempotency_key",
@@ -50,6 +53,10 @@ class PaymentAttempt(Base):
     status: Mapped[str] = mapped_column(String(32), nullable=False, default="creating")
     failure_reason: Mapped[str | None] = mapped_column(String(500))
     refund_id: Mapped[str | None] = mapped_column(String(64), unique=True)
+    refund_case_id: Mapped[uuid.UUID | None] = mapped_column(Uuid(as_uuid=True), unique=True)
+    managed_refund_status: Mapped[str | None] = mapped_column(String(20))
+    managed_refund_amount_paise: Mapped[int | None] = mapped_column(Integer)
+    refund_order_number: Mapped[str | None] = mapped_column(String(32))
     reservation_expires_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
         nullable=False,
@@ -76,6 +83,7 @@ class PaymentAttempt(Base):
 
 class PaymentEvent(Base):
     __tablename__ = "payment_events"
+    __table_args__ = (Index("ix_payment_events_type_created", "event_type", "created_at"),)
 
     id: Mapped[uuid.UUID] = mapped_column(
         Uuid(as_uuid=True),

@@ -7,6 +7,7 @@ import { useState } from "react";
 import { toast } from "sonner";
 
 import { EmptyState } from "@/components/empty-state";
+import { CouponEntry, useCoupon } from "@/components/coupon-entry";
 import { SectionHeading } from "@/components/section-heading";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -16,6 +17,7 @@ import { useCart } from "@/lib/use-cart";
 
 export default function CartPage() {
   const cart = useCart();
+  const coupon = useCoupon(cart.subtotal);
   const [busyItem, setBusyItem] = useState<string | null>(null);
   const canCheckout =
     cart.isAuthenticated &&
@@ -210,6 +212,7 @@ export default function CartPage() {
                 {formatPrice(cart.subtotal)}
               </span>
             </div>
+            <CouponEntry subtotal={cart.subtotal} coupon={coupon} />
             <p className="mt-4 text-xs leading-5 text-muted-foreground">
               Taxes and delivery aren’t calculated here. No order or payment will be submitted.
             </p>

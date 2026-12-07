@@ -18,12 +18,14 @@ ROOT_ENV_FILE = next(
 class Settings(BaseSettings):
     app_name: str = "delivery-service"
     debug: bool = False
+    user_service_url: str = "http://localhost:8001"
     database_url: str = (
         "postgresql+asyncpg://postgres:postgres@localhost:5436/delivery_db"
     )
     secret_key: str = Field(default="local-dev-secret-key", min_length=16)
     algorithm: str = "HS256"
     admin_user_ids: str = ""
+    order_delivery_token: str = ""
     rabbitmq_host: str = "localhost"
     rabbitmq_port: int = Field(default=5672, ge=1, le=65535)
     rabbitmq_user: str = "forme"

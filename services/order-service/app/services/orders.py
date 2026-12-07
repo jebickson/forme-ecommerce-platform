@@ -1,16 +1,18 @@
 import logging
 import uuid
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, time, timedelta
 from decimal import Decimal
+from zoneinfo import ZoneInfo
 
 from fastapi import HTTPException, status
-from sqlalchemy import func, select
+from sqlalchemy import String, cast, func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.clients import DownstreamError, InventoryRejected, OrderClients
 from app.config import settings
+from app.coupons import evaluate, lock_checkout
 from app.models import (
     Order,
     OrderItem,
@@ -20,6 +22,8 @@ from app.models import (
 )
 from app.schemas import (
     AddressSnapshot,
+    AdminOrderPage,
+    AdminOrderResponse,
     CreateOrderResponse,
     OrderPage,
     OrderResponse,
@@ -39,15 +43,206 @@ class OrderService:
         self._session = session
         self._clients = clients
 
+    async def list_for_admin(
+        self,
+        *,
+        query: str | None,
+        order_status: str | None,
+        offset: int,
+        limit: int,
+    ) -> AdminOrderPage:
+        statement = select(Order).options(
+            selectinload(Order.items),
+            selectinload(Order.status_events),
+        )
+        filters = []
+        if order_status:
+            filters.append(Order.status == order_status)
+        if query:
+            pattern = f"%{query.strip()}%"
+            filters.append(
+                or_(
+                    Order.order_number.ilike(pattern),
+                    cast(Order.id, String).ilike(pattern),
+                    cast(Order.user_id, String).ilike(pattern),
+                )
+            )
+        if filters:
+            statement = statement.where(*filters)
+        count_statement = select(func.count()).select_from(Order)
+        if filters:
+            count_statement = count_statement.where(*filters)
+        total = await self._session.scalar(count_statement)
+        orders = await self._session.scalars(
+            statement.order_by(Order.created_at.desc(), Order.id.desc())
+            .offset(offset)
+            .limit(limit)
+        )
+        return AdminOrderPage(
+            items=[
+                AdminOrderResponse(
+                    **self._to_response(order).model_dump(),
+                    user_id=order.user_id,
+                )
+                for order in orders.all()
+            ],
+            total=total or 0,
+            offset=offset,
+            limit=limit,
+        )
+
+    async def admin_metrics(self) -> dict[str, object]:
+        total = await self._session.scalar(select(func.count()).select_from(Order))
+        pending = await self._session.scalar(
+            select(func.count())
+            .select_from(Order)
+            .where(Order.status == "pending_payment")
+        )
+        today = datetime.now(UTC).replace(hour=0, minute=0, second=0, microsecond=0)
+        cutoff = today - timedelta(days=6)
+        created_at = Order.created_at
+        if self._session.get_bind().dialect.name == "postgresql":
+            created_at = func.timezone("UTC", created_at)
+        day = func.date(created_at)
+        daily = await self._session.execute(
+            select(day, func.count(Order.id))
+            .where(Order.created_at >= cutoff, Order.created_at < today + timedelta(days=1))
+            .group_by(day)
+            .order_by(day)
+        )
+        return {
+            "total_orders": total or 0,
+            "pending_orders": pending or 0,
+            "daily_orders": [
+                {"date": str(day), "orders": count} for day, count in daily.all()
+            ],
+        }
+
+    async def admin_analytics(self, start_date: date, end_date: date) -> dict[str, object]:
+        """Aggregate order-owned reporting data in the requested India-local window."""
+        india = ZoneInfo("Asia/Kolkata")
+        start = datetime.combine(start_date, time.min, india).astimezone(UTC)
+        end = datetime.combine(end_date + timedelta(days=1), time.min, india).astimezone(UTC)
+        previous_end = start
+        days = (end_date - start_date).days + 1
+        previous_start = (datetime.combine(start_date, time.min, india) - timedelta(days=days)).astimezone(UTC)
+
+        async def summarize(from_utc: datetime, to_utc: datetime) -> dict[str, object]:
+            paid = Order.status == "paid"
+            window = (Order.created_at >= from_utc, Order.created_at < to_utc)
+            rows = await self._session.execute(
+                select(
+                    func.count(Order.id),
+                    func.coalesce(func.sum(Order.subtotal), 0),
+                    func.coalesce(func.sum(Order.discount_amount), 0),
+                    func.count(func.distinct(Order.user_id)),
+                ).where(paid, *window)
+            )
+            count, paid_total, discounts, buyers = rows.one()
+            gross = await self._session.scalar(
+                select(func.coalesce(func.sum(OrderItem.line_subtotal), 0))
+                .join(Order, Order.id == OrderItem.order_id)
+                .where(paid, *window)
+            )
+            repeat = await self._session.scalar(
+                select(func.count()).select_from(
+                    select(Order.user_id)
+                    .where(paid, *window)
+                    .group_by(Order.user_id)
+                    .having(func.count(Order.id) > 1)
+                    .subquery()
+                )
+            )
+            buyers = select(Order.user_id).where(paid, *window).group_by(Order.user_id).subquery()
+            returning = await self._session.scalar(
+                select(func.count()).select_from(buyers).where(
+                    select(Order.id).where(
+                        Order.user_id == buyers.c.user_id,
+                        Order.status == "paid",
+                        Order.created_at < from_utc,
+                    ).exists()
+                )
+            )
+            return {
+                "paid_orders": int(count or 0),
+                "captured_order_total": float(paid_total or 0),
+                "gross_items": float(gross or 0),
+                "discounts": float(discounts or 0),
+                "purchasing_customers": int(buyers or 0),
+                "repeat_customers": int(repeat or 0),
+                "returning_customers": int(returning or 0),
+            }
+
+        current = await summarize(start, end)
+        previous = await summarize(previous_start, previous_end)
+        order_counts = await self._session.execute(
+            select(Order.status, func.count(Order.id))
+            .where(Order.created_at >= start, Order.created_at < end)
+            .group_by(Order.status)
+        )
+        if self._session.get_bind().dialect.name == "postgresql":
+            local_day = func.date(func.timezone("Asia/Kolkata", Order.created_at))
+        else:
+            local_day = func.date(func.datetime(Order.created_at, "+5 hours", "+30 minutes"))
+        daily = await self._session.execute(
+            select(local_day, func.count(Order.id), func.coalesce(func.sum(Order.discount_amount), 0))
+            .where(Order.created_at >= start, Order.created_at < end)
+            .group_by(local_day).order_by(local_day)
+        )
+        products = await self._session.execute(
+            select(OrderItem.product_id, OrderItem.product_name,
+                   func.sum(OrderItem.quantity), func.sum(OrderItem.line_subtotal))
+            .join(Order, Order.id == OrderItem.order_id)
+            .where(Order.status == "paid", Order.created_at >= start, Order.created_at < end)
+            .group_by(OrderItem.product_id, OrderItem.product_name)
+            .order_by(func.sum(OrderItem.quantity).desc()).limit(100)
+        )
+        coupons = await self._session.execute(
+            select(Order.coupon_code, func.count(Order.id), func.sum(Order.discount_amount))
+            .where(Order.status == "paid", Order.created_at >= start,
+                   Order.created_at < end, Order.coupon_code.is_not(None))
+            .group_by(Order.coupon_code).order_by(func.count(Order.id).desc()).limit(20)
+        )
+        total_orders = await self._session.scalar(
+            select(func.count(Order.id)).where(Order.created_at >= start, Order.created_at < end)
+        )
+        previous_total_orders = await self._session.scalar(
+            select(func.count(Order.id)).where(Order.created_at >= previous_start, Order.created_at < previous_end)
+        )
+        return {
+            "currency": "INR", "timezone": "Asia/Kolkata",
+            "start_date": start_date.isoformat(), "end_date": end_date.isoformat(),
+            "current": current, "previous": previous,
+            "total_orders": int(total_orders or 0),
+            "previous_total_orders": int(previous_total_orders or 0),
+            "order_statuses": [{"status": name, "orders": count} for name, count in order_counts.all()],
+            "daily_orders": [{"date": str(day), "orders": count, "discounts": float(discount or 0)} for day, count, discount in daily.all()],
+            "top_products": [{"product_id": str(pid), "name": name, "quantity": int(qty or 0), "sales": float(sales or 0)} for pid, name, qty, sales in products.all()],
+            "underperforming_products": [{"product_id": str(pid), "name": name, "quantity": int(qty or 0), "sales": float(sales or 0)} for pid, name, qty, sales in (await self._session.execute(
+                select(OrderItem.product_id, OrderItem.product_name, func.sum(OrderItem.quantity), func.sum(OrderItem.line_subtotal))
+                .join(Order, Order.id == OrderItem.order_id)
+                .where(Order.status == "paid", Order.created_at >= start, Order.created_at < end)
+                .group_by(OrderItem.product_id, OrderItem.product_name)
+                .order_by(func.sum(OrderItem.quantity).asc()).limit(100)
+            )).all()],
+            "coupons": [{"code": code, "redemptions": int(count), "discount": float(discount or 0)} for code, count, discount in coupons.all()],
+        }
+
     async def create(
         self,
         user_id: uuid.UUID,
         address_id: uuid.UUID,
         idempotency_key: str,
         access_token: str,
+        coupon_code: str | None = None,
+        expected_discount: Decimal | None = None,
     ) -> CreateOrderResponse:
+        await lock_checkout(self._session, user_id)
         order = await self._find_by_idempotency(user_id, idempotency_key)
         if order is not None:
+            self._check_checkout_address(order, address_id)
+            if order.coupon_code != coupon_code:
+                raise HTTPException(409, "This checkout was already submitted with a different coupon.")
             if order.status == "pending_payment" and self._as_utc(
                 order.reservation_expires_at
             ) <= datetime.now(UTC):
@@ -77,6 +272,7 @@ class OrderService:
             select(ShippingAddress).where(
                 ShippingAddress.id == address_id,
                 ShippingAddress.user_id == user_id,
+                ShippingAddress.deleted_at.is_(None),
             )
         )
         if address is None:
@@ -163,6 +359,14 @@ class OrderService:
                 )
             )
         order.subtotal = subtotal
+        if coupon_code:
+            coupon, discount = await evaluate(self._session, user_id, coupon_code, subtotal, reserve=True)
+            if expected_discount is not None and expected_discount != discount:
+                raise HTTPException(409, "The discount changed. Review the updated total before placing your order.")
+            order.coupon_id = coupon.id
+            order.coupon_code = coupon.code
+            order.discount_amount = discount
+            order.subtotal -= discount
         order.status_events.append(
             OrderStatusEvent(
                 status="reservation_pending",
@@ -178,6 +382,9 @@ class OrderService:
             existing = await self._find_by_idempotency(user_id, idempotency_key)
             if existing is None:
                 raise
+            self._check_checkout_address(existing, address_id)
+            if existing.coupon_code != coupon_code:
+                raise HTTPException(409, "This checkout was already submitted with a different coupon.")
             order = existing
 
         if order.status == "reservation_pending":
@@ -191,6 +398,14 @@ class OrderService:
             order=self._to_response(order),
             cart_cleared=cart_cleared,
         )
+
+    @staticmethod
+    def _check_checkout_address(order: Order, address_id: uuid.UUID) -> None:
+        if order.address_id != address_id:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="This checkout attempt is already linked to another shipping address.",
+            )
 
     async def list_for_user(
         self,
@@ -237,6 +452,7 @@ class OrderService:
         self,
         user_id: uuid.UUID,
         order_id: uuid.UUID,
+        reason: str | None = None,
     ) -> OrderResponse:
         order = await self._session.scalar(
             self._order_query(lock=True).where(
@@ -264,6 +480,7 @@ class OrderService:
             self._set_status(
                 order,
                 "cancellation_pending",
+                f"Cancellation requested: {reason}." if reason else
                 "Cancellation requested; releasing reserved inventory.",
             )
             await self._session.commit()
@@ -423,6 +640,8 @@ class OrderService:
                         "order_number": order.order_number,
                         "currency": order.currency,
                         "subtotal": str(order.subtotal),
+                        "coupon_code": order.coupon_code,
+                        "discount_amount": str(order.discount_amount),
                         "items": [
                             {
                                 "product_name": item.product_name,
@@ -446,6 +665,8 @@ class OrderService:
             status=order.status,
             currency=order.currency,
             subtotal=order.subtotal,
+            coupon_code=order.coupon_code,
+            discount_amount=order.discount_amount,
             shipping_address=AddressSnapshot.model_validate(order.shipping_address),
             reservation_expires_at=order.reservation_expires_at,
             failure_reason=order.failure_reason,
@@ -477,7 +698,7 @@ class OrderService:
                 status_code=status.HTTP_404_NOT_FOUND,
                 detail="Order was not found.",
             )
-        if order.status == "paid":
+        if order.payment_reference is not None:
             if order.payment_reference == payment_id:
                 return self._to_response(order)
             raise HTTPException(

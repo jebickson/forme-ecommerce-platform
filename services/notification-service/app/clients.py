@@ -38,3 +38,18 @@ class UserContactClient:
 
     async def close(self) -> None:
         await self._client.aclose()
+
+
+    async def get_reset_delivery(self, reset_id: uuid.UUID) -> dict | None:
+        token = settings.password_reset_mail_token.get_secret_value()
+        if not token:
+            raise RuntimeError("Password reset email authentication is not configured.")
+        response = await self._client.get(
+            f"/internal/password-resets/{reset_id}/delivery",
+            headers={"X-Password-Reset-Mail-Token": token},
+        )
+        if response.status_code == 404:
+            return None
+        if response.status_code != 200:
+            raise RuntimeError("Password reset email details are unavailable.")
+        return response.json()

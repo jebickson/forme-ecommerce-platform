@@ -11,9 +11,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.clients import UserContactClient
 from app.consumer import NotificationEventConsumer
 from app.database import engine, get_db
-from app.email import EmailSender, ResendEmailSender
+from app.email import BrevoEmailSender, EmailSender, ResendEmailSender
 from app.email_worker import EmailDeliveryWorker
-from app.routers import router
+from app.routers import admin_router, router
 
 logger = logging.getLogger(__name__)
 
@@ -23,8 +23,14 @@ async def lifespan(app: FastAPI):
     contacts = UserContactClient()
     email_sender = EmailSender()
     resend_sender = ResendEmailSender()
-    consumer = NotificationEventConsumer(contacts, email_sender, resend_sender)
-    email_worker = EmailDeliveryWorker(email_sender, resend_sender)
+    brevo_sender = BrevoEmailSender()
+    consumer = NotificationEventConsumer(
+        contacts,
+        email_sender,
+        resend_sender,
+        brevo_sender,
+    )
+    email_worker = EmailDeliveryWorker(email_sender, resend_sender, brevo_sender)
     app.state.notification_consumer = consumer
     tasks = [
         asyncio.create_task(consumer.run()),
@@ -53,6 +59,7 @@ app = FastAPI(
     lifespan=lifespan,
 )
 app.include_router(router)
+app.include_router(admin_router)
 
 
 @app.get("/health", tags=["Health"])

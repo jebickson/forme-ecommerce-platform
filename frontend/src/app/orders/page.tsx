@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
 
 import { EmptyState } from "@/components/empty-state";
+import { InvoiceDownload } from "@/components/invoice-download";
 import { SectionHeading } from "@/components/section-heading";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -85,9 +86,8 @@ export default function OrdersPage() {
       ) : (
         <div className="grid gap-3">
           {orders.map((order) => (
-            <Link
+            <article
               className="group flex flex-col gap-4 rounded-[22px] border border-border bg-card p-5 transition hover:border-primary/35 hover:shadow-sm sm:flex-row sm:items-center sm:justify-between sm:p-6"
-              href={`/orders/${order.id}`}
               key={order.id}
             >
               <div className="flex items-start gap-4">
@@ -95,7 +95,7 @@ export default function OrdersPage() {
                   <PackageCheck className="size-5" />
                 </span>
                 <span>
-                  <span className="block font-medium">{order.order_number}</span>
+                  <Link className="block font-medium hover:underline" href={`/orders/${order.id}`}>{order.order_number}</Link>
                   <span className="mt-1 block text-xs text-muted-foreground">
                     {new Date(order.created_at).toLocaleDateString("en-IN", {
                       year: "numeric",
@@ -110,10 +110,18 @@ export default function OrdersPage() {
                 </span>
               </div>
               <span className="flex items-center justify-between gap-5 sm:justify-end">
-                <span className="font-semibold tabular-nums">{formatPrice(order.subtotal)}</span>
-                <ArrowRight className="size-4 text-muted-foreground transition group-hover:translate-x-1 group-hover:text-foreground" />
+                <span className="font-semibold tabular-nums">{formatPrice(order.subtotal)}
+                  {order.coupon_code && <span className="block text-xs text-primary">{order.coupon_code} · −{formatPrice(order.discount_amount ?? "0")}</span>}
+                </span>
+                <span className="flex flex-wrap items-center justify-end gap-2">
+                  <InvoiceDownload enabled={Boolean(order.payment_reference)} orderId={order.id} />
+                  <Link className="inline-flex items-center gap-2 rounded-full border border-border px-3 py-2 text-xs hover:bg-muted"
+                    href={`/orders/${order.id}#order-help`}>
+                    Order help <ArrowRight className="size-4" />
+                  </Link>
+                </span>
               </span>
-            </Link>
+            </article>
           ))}
         </div>
       )}

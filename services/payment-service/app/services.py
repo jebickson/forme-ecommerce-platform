@@ -1,17 +1,19 @@
 import logging
 import uuid
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime, time, timedelta
 from decimal import Decimal, InvalidOperation
 from typing import Any
+from zoneinfo import ZoneInfo
 
-from fastapi import HTTPException, status
-from sqlalchemy import func, select
+from fastapi import HTTPException
+from sqlalchemy import DateTime, String, cast, func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.clients import OrderClient, OrderPaymentConflict, OrderServiceError
 from app.gateway import GatewayError, InvalidSignature, RazorpayGateway
+from app.managed_refunds import reconcile_managed
 from app.models import PaymentAttempt, PaymentEvent, PaymentOutboxEvent
 from app.schemas import (
     OrderPaymentSnapshot,
@@ -147,6 +149,10 @@ class PaymentService:
             raise HTTPException(status_code=404, detail="Payment was not found.")
         if attempt.status == "refunded":
             return self._result(attempt, "refunded", "Payment was refunded.")
+        if attempt.managed_refund_status in {"queued", "pending"}:
+            return self._result(attempt, "refund_pending", "Refund is being processed.")
+        if attempt.status in {"captured", "refund_pending"} and attempt.gateway_payment_id != gateway_payment_id:
+            raise HTTPException(status_code=409, detail="A different payment was already captured.")
         try:
             self._gateway.verify_payment_signature(
                 gateway_order_id,
@@ -221,6 +227,8 @@ class PaymentService:
         )
         if attempt is None:
             raise HTTPException(status_code=404, detail="Payment was not found.")
+        if attempt.status in {"captured", "refund_pending", "refunded"}:
+            raise HTTPException(status_code=409, detail="A captured payment cannot be marked failed.")
         try:
             payment = await self._gateway.fetch_payment(gateway_payment_id)
         except GatewayError as error:
@@ -285,6 +293,216 @@ class PaymentService:
             total=total or 0,
         )
 
+    async def admin_history(
+        self,
+        *,
+        query: str | None,
+        payment_status: str | None,
+        offset: int,
+        limit: int,
+    ) -> dict[str, object]:
+        statement = select(PaymentAttempt)
+        filters = []
+        if payment_status:
+            filters.append(PaymentAttempt.status == payment_status)
+        if query:
+            pattern = f"%{query.strip()}%"
+            filters.append(
+                or_(
+                    cast(PaymentAttempt.order_id, String).ilike(pattern),
+                    cast(PaymentAttempt.user_id, String).ilike(pattern),
+                    PaymentAttempt.gateway_order_id.ilike(pattern),
+                    PaymentAttempt.gateway_payment_id.ilike(pattern),
+                )
+            )
+        if filters:
+            statement = statement.where(*filters)
+        count_statement = select(func.count()).select_from(PaymentAttempt)
+        if filters:
+            count_statement = count_statement.where(*filters)
+        total = await self._session.scalar(count_statement)
+        attempts = await self._session.scalars(
+            statement.order_by(PaymentAttempt.created_at.desc())
+            .offset(offset)
+            .limit(limit)
+        )
+        items = []
+        for attempt in attempts.all():
+            items.append(
+                {
+                    "id": attempt.id,
+                    "order_id": attempt.order_id,
+                    "user_id": attempt.user_id,
+                    "amount_paise": attempt.amount_paise,
+                    "currency": attempt.currency,
+                    "status": attempt.status,
+                    "gateway_order_reference": _mask_reference(
+                        attempt.gateway_order_id
+                    ),
+                    "gateway_payment_reference": _mask_reference(
+                        attempt.gateway_payment_id
+                    ),
+                    "refund_reference": _mask_reference(attempt.refund_id),
+                    "created_at": attempt.created_at,
+                    "updated_at": attempt.updated_at,
+                }
+            )
+        return {
+            "items": items,
+            "total": total or 0,
+            "offset": offset,
+            "limit": limit,
+        }
+
+    async def admin_metrics(self) -> dict[str, object]:
+        total = await self._session.scalar(
+            select(func.count()).select_from(PaymentAttempt)
+        )
+        confirmed = (
+            select(
+                PaymentAttempt.amount_paise.label("amount"),
+                func.substr(
+                    PaymentOutboxEvent.payload["paid_at"].as_string(), 1, 10
+                ).label("day"),
+            )
+            .join(
+                PaymentOutboxEvent,
+                PaymentOutboxEvent.event_key
+                == ("payment.completed:" + PaymentAttempt.gateway_payment_id),
+            )
+            .where(
+                PaymentAttempt.status == "captured",
+                PaymentOutboxEvent.event_type == "payment.completed.v1",
+            )
+            .subquery()
+        )
+        revenue = await self._session.scalar(
+            select(func.coalesce(func.sum(confirmed.c.amount), 0))
+        )
+        cutoff = (datetime.now(UTC).date() - timedelta(days=6)).isoformat()
+        daily = await self._session.execute(
+            select(confirmed.c.day, func.sum(confirmed.c.amount), func.count())
+            .where(confirmed.c.day >= cutoff)
+            .group_by(confirmed.c.day)
+            .order_by(confirmed.c.day)
+        )
+        return {
+            "total_payments": total or 0,
+            "confirmed_revenue_paise": int(revenue or 0),
+            "daily_revenue": [
+                {
+                    "date": str(day),
+                    "revenue_paise": int(revenue or 0),
+                    "payments": count,
+                }
+                for day, revenue, count in daily.all()
+            ],
+        }
+
+    async def admin_analytics(self, start_date: date, end_date: date) -> dict[str, object]:
+        """Report only idempotently recorded captures and provider-confirmed refunds."""
+        india = ZoneInfo("Asia/Kolkata")
+        start = datetime.combine(start_date, time.min, india).astimezone(UTC)
+        end = datetime.combine(end_date + timedelta(days=1), time.min, india).astimezone(UTC)
+        raw_paid_at = PaymentOutboxEvent.payload["paid_at"].as_string()
+        is_sqlite = self._session.get_bind().dialect.name == "sqlite"
+        paid_at = raw_paid_at if is_sqlite else cast(raw_paid_at, DateTime(timezone=True))
+        capture_query = select(PaymentAttempt.amount_paise, paid_at.label("paid_at")).join(
+            PaymentOutboxEvent,
+            PaymentOutboxEvent.event_key == ("payment.completed:" + PaymentAttempt.gateway_payment_id),
+        ).where(
+            PaymentAttempt.status.in_(("captured", "refund_pending", "refunded")),
+            PaymentOutboxEvent.event_type == "payment.completed.v1",
+        )
+        if not is_sqlite:
+            capture_query = capture_query.where(paid_at >= start, paid_at < end)
+        captured_rows = (await self._session.execute(capture_query)).all()
+        if is_sqlite:
+            captured_rows = [
+                (amount, datetime.fromisoformat(timestamp.replace("Z", "+00:00")))
+                for amount, timestamp in captured_rows
+                if datetime.combine(start_date, time.min, ZoneInfo("Asia/Kolkata")).astimezone(UTC)
+                <= datetime.fromisoformat(timestamp.replace("Z", "+00:00"))
+                < datetime.combine(end_date + timedelta(days=1), time.min, ZoneInfo("Asia/Kolkata")).astimezone(UTC)
+            ]
+        # Refund totals are scoped by provider-confirmed completion time; successful refunds
+        # are represented in the payment event history, so use those timestamps rather than
+        # counting queued or failed refund attempts.
+        refund_statement = select(PaymentEvent.payment_id, PaymentEvent.created_at, PaymentAttempt.managed_refund_amount_paise).join(
+            PaymentAttempt, PaymentAttempt.id == PaymentEvent.payment_id
+        ).where(PaymentEvent.event_type == "refund.completed.v1")
+        if not is_sqlite:
+            refund_statement = refund_statement.where(PaymentEvent.created_at >= start, PaymentEvent.created_at < end)
+        confirmed_refunds = await self._session.execute(refund_statement)
+        refund_rows = confirmed_refunds.all()
+        if is_sqlite:
+            refund_rows = [
+                (payment_id, timestamp.replace(tzinfo=UTC) if timestamp.tzinfo is None else timestamp, amount)
+                for payment_id, timestamp, amount in refund_rows
+                if start <= (timestamp.replace(tzinfo=UTC) if timestamp.tzinfo is None else timestamp) < end
+            ]
+        confirmed_refund_total = sum(int(amount or 0) for _, _, amount in refund_rows)
+        period_days = (end_date - start_date).days + 1
+        previous_start = start - timedelta(days=period_days)
+        previous_end = start
+        previous_capture_query = select(PaymentAttempt.amount_paise, paid_at.label("paid_at")).join(
+            PaymentOutboxEvent,
+            PaymentOutboxEvent.event_key == ("payment.completed:" + PaymentAttempt.gateway_payment_id),
+        ).where(
+            PaymentAttempt.status.in_(("captured", "refund_pending", "refunded")),
+            PaymentOutboxEvent.event_type == "payment.completed.v1",
+        )
+        if not is_sqlite:
+            previous_capture_query = previous_capture_query.where(paid_at >= previous_start, paid_at < previous_end)
+        previous_captures = (await self._session.execute(previous_capture_query)).all()
+        if is_sqlite:
+            previous_captures = [
+                (amount, datetime.fromisoformat(timestamp.replace("Z", "+00:00")))
+                for amount, timestamp in previous_captures
+                if previous_start <= datetime.fromisoformat(timestamp.replace("Z", "+00:00")) < previous_end
+            ]
+        previous_refund_statement = select(PaymentAttempt.managed_refund_amount_paise, PaymentEvent.created_at).join(
+            PaymentEvent, PaymentEvent.payment_id == PaymentAttempt.id
+        ).where(PaymentEvent.event_type == "refund.completed.v1")
+        if not is_sqlite:
+            previous_refund_statement = previous_refund_statement.where(PaymentEvent.created_at >= previous_start, PaymentEvent.created_at < previous_end)
+        previous_refund_rows = (await self._session.execute(previous_refund_statement)).all()
+        previous_refunds = [
+            (amount,) for amount, timestamp in previous_refund_rows
+            if previous_start <= (timestamp.replace(tzinfo=UTC) if timestamp.tzinfo is None else timestamp) < previous_end
+        ]
+        statuses = await self._session.execute(
+            select(PaymentAttempt.status, func.count(PaymentAttempt.id))
+            .where(PaymentAttempt.created_at >= start, PaymentAttempt.created_at < end)
+            .group_by(PaymentAttempt.status)
+        )
+        captured_paise = sum(int(amount) for amount, _ in captured_rows)
+        local = ZoneInfo("Asia/Kolkata")
+        daily: dict[str, dict[str, int]] = {}
+        for amount, timestamp in captured_rows:
+            key = timestamp.astimezone(local).date().isoformat()
+            daily.setdefault(key, {"captured_paise": 0, "refund_paise": 0, "payments": 0})
+            daily[key]["captured_paise"] += int(amount)
+            daily[key]["payments"] += 1
+        for _, timestamp, amount in refund_rows:
+            key = timestamp.astimezone(local).date().isoformat()
+            daily.setdefault(key, {"captured_paise": 0, "refund_paise": 0, "payments": 0})
+            daily[key]["refund_paise"] += int(amount or 0)
+        previous_captured_total = sum(int(amount) for amount, _ in previous_captures)
+        previous_refund_total = sum(int(amount or 0) for (amount,) in previous_refunds)
+        return {
+            "start_date": start_date.isoformat(), "end_date": end_date.isoformat(),
+            "captured_revenue_paise": captured_paise,
+            "completed_refunds_paise": confirmed_refund_total,
+            "net_revenue_paise": captured_paise - confirmed_refund_total,
+            "previous_captured_revenue_paise": previous_captured_total,
+            "previous_completed_refunds_paise": previous_refund_total,
+            "previous_net_revenue_paise": previous_captured_total - previous_refund_total,
+            "captured_payments": len(captured_rows),
+            "payment_statuses": [{"status": status, "count": int(count)} for status, count in statuses.all()],
+            "daily": [{"date": key, **value} for key, value in sorted(daily.items())],
+        }
+
     async def process_webhook_payment(
         self,
         gateway_order_id: str,
@@ -296,7 +514,9 @@ class PaymentService:
             .where(PaymentAttempt.gateway_order_id == gateway_order_id)
             .with_for_update()
         )
-        if attempt is None:
+        if attempt is None or attempt.refund_case_id or attempt.status in {"refund_pending", "refunded"}:
+            return
+        if attempt.status == "captured" and attempt.gateway_payment_id != gateway_payment_id:
             return
         try:
             payment = await self._gateway.fetch_payment(gateway_payment_id)
@@ -310,7 +530,12 @@ class PaymentService:
             await self._mark_captured(attempt, gateway_payment_id)
             await self._session.commit()
             await self._confirm_order_or_refund(attempt)
-        elif payment.get("status") == "failed" and event_type == "payment.failed":
+        elif (
+            payment.get("status") == "failed"
+            and event_type == "payment.failed"
+            and attempt.status != "captured"
+            and not (attempt.status == "failed" and attempt.gateway_payment_id == gateway_payment_id)
+        ):
             attempt.gateway_payment_id = gateway_payment_id
             attempt.status = "failed"
             attempt.failure_reason = "Razorpay reported that the payment failed."
@@ -324,9 +549,19 @@ class PaymentService:
             await self._session.commit()
 
     async def reconcile(self) -> None:
+        await reconcile_managed(self._session, self._gateway)
         result = await self._session.scalars(
             select(PaymentAttempt)
-            .where(PaymentAttempt.status.in_(("captured", "refund_pending")))
+            .where(
+                PaymentAttempt.status.in_(("captured", "refund_pending")),
+                PaymentAttempt.refund_case_id.is_(None),
+                or_(
+                    PaymentAttempt.status == "refund_pending",
+                    ~select(PaymentOutboxEvent.id).where(
+                        PaymentOutboxEvent.event_key == ("payment.completed:" + PaymentAttempt.gateway_payment_id)
+                    ).exists(),
+                ),
+            )
             .order_by(PaymentAttempt.updated_at)
             .limit(20)
             .with_for_update(skip_locked=True)
@@ -368,6 +603,13 @@ class PaymentService:
         return order
 
     async def _confirm_order_or_refund(self, attempt: PaymentAttempt) -> PaymentResult:
+        # A confirmed capture must not enter late-payment recovery if the
+        # order was later cancelled or received a partial refund.
+        confirmed = await self._session.scalar(select(PaymentOutboxEvent.id).where(
+            PaymentOutboxEvent.event_key == f"payment.completed:{attempt.gateway_payment_id}",
+        ))
+        if confirmed is not None:
+            return self._result(attempt, "paid", "Payment was already confirmed.")
         try:
             confirmation = await self._orders.record_capture(
                 attempt.user_id,
@@ -420,7 +662,7 @@ class PaymentService:
             currency=confirmation.currency,
             subtotal=confirmation.subtotal,
             shipping_address=confirmation.shipping_address,
-            paid_at=confirmation.confirmed_at,
+            paid_at=_as_utc(confirmation.confirmed_at),
         )
         self._session.add(
             PaymentOutboxEvent(
@@ -601,6 +843,12 @@ class PaymentService:
             currency="INR",
             message=message,
         )
+
+
+def _mask_reference(value: str | None) -> str | None:
+    if value is None:
+        return None
+    return f"****{value[-4:]}"
 
 
 def _to_paise(value: str | Decimal) -> int:

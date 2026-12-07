@@ -2,63 +2,107 @@ from datetime import UTC, datetime
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, status
-from sqlalchemy import select
+from fastapi import APIRouter, Depends, HTTPException, Response, status
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database import get_db
 from app.dependencies import UserId
-from app.models import Order, ShippingAddress
-from app.schemas import AddressCreate, AddressResponse, AddressUpdate
+from app.models import ShippingAddress
+from app.schemas import AddressCreate, AddressResponse, AddressSnapshot, AddressUpdate
 
 router = APIRouter(prefix="/addresses", tags=["Shipping Addresses"])
 
+Database = Annotated[AsyncSession, Depends(get_db)]
 
-async def _apply_default(
-    session: AsyncSession,
-    user_id: UUID,
-    selected_id: UUID | None,
-) -> None:
-    addresses = await session.scalars(
-        select(ShippingAddress).where(ShippingAddress.user_id == user_id)
+
+async def _active_addresses(
+    session: AsyncSession, user_id: UUID, *, for_update: bool = False,
+) -> list[ShippingAddress]:
+    if for_update and session.get_bind().dialect.name == "postgresql":
+        # Serialize changes even when the customer has no saved addresses yet.
+        lock_key = int.from_bytes(user_id.bytes[:8], byteorder="big", signed=True)
+        await session.execute(select(func.pg_advisory_xact_lock(lock_key)))
+
+    result = await session.scalars(
+        select(ShippingAddress)
+        .where(
+            ShippingAddress.user_id == user_id,
+            ShippingAddress.deleted_at.is_(None),
+        )
+        .order_by(
+            ShippingAddress.is_default.desc(),
+            ShippingAddress.created_at.desc(),
+            ShippingAddress.id.desc(),
+        )
     )
-    for address in addresses.all():
-        address.is_default = address.id == selected_id
+    return list(result.all())
+
+
+def _address_key(values: dict[str, object]) -> tuple[str, ...]:
+    return tuple(
+        "".join(char for char in str(values[field] or "") if char.isdigit())
+        if field == "phone"
+        else " ".join(str(values[field] or "").casefold().split())
+        for field in AddressSnapshot.model_fields
+    )
+
+
+def _address_values(address: ShippingAddress) -> dict[str, object]:
+    return {field: getattr(address, field) for field in AddressSnapshot.model_fields}
+
+
+def _selected_address(
+    addresses: list[ShippingAddress], address_id: UUID,
+) -> ShippingAddress:
+    for address in addresses:
+        if address.id == address_id:
+            return address
+    raise HTTPException(
+        status_code=status.HTTP_404_NOT_FOUND,
+        detail="Shipping address was not found.",
+    )
+
+
+def _set_default(addresses: list[ShippingAddress], selected: ShippingAddress) -> None:
+    for address in addresses:
+        address.is_default = address is selected
 
 
 @router.get("", response_model=list[AddressResponse], summary="List saved addresses")
-async def list_addresses(
-    session: Annotated[AsyncSession, Depends(get_db)],
-    user_id: UserId,
-) -> list[AddressResponse]:
-    result = await session.scalars(
-        select(ShippingAddress)
-        .where(ShippingAddress.user_id == user_id)
-        .order_by(ShippingAddress.is_default.desc(), ShippingAddress.created_at.desc())
-    )
-    return [AddressResponse.model_validate(address) for address in result.all()]
+async def list_addresses(session: Database, user_id: UserId) -> list[AddressResponse]:
+    return [
+        AddressResponse.model_validate(address)
+        for address in await _active_addresses(session, user_id)
+    ]
 
 
 @router.post(
     "",
     response_model=AddressResponse,
     status_code=status.HTTP_201_CREATED,
+    responses={200: {"model": AddressResponse, "description": "Existing address reused"}},
     summary="Save a shipping address",
 )
 async def create_address(
-    request: AddressCreate,
-    session: Annotated[AsyncSession, Depends(get_db)],
-    user_id: UserId,
+    request: AddressCreate, response: Response, session: Database, user_id: UserId,
 ) -> AddressResponse:
-    existing = await session.scalar(
-        select(ShippingAddress.id).where(ShippingAddress.user_id == user_id).limit(1)
-    )
-    if request.is_default or existing is None:
-        await _apply_default(session, user_id, None)
-    values = request.model_dump()
-    values["is_default"] = request.is_default or existing is None
-    address = ShippingAddress(user_id=user_id, **values)
+    addresses = await _active_addresses(session, user_id, for_update=True)
+    values = request.model_dump(exclude={"is_default"})
+    key = _address_key(values)
+    for address in addresses:
+        if _address_key(_address_values(address)) == key:
+            if request.is_default or not any(item.is_default for item in addresses):
+                _set_default(addresses, address)
+                await session.flush()
+                await session.refresh(address)
+            response.status_code = status.HTTP_200_OK
+            return AddressResponse.model_validate(address)
+
+    address = ShippingAddress(user_id=user_id, **values, is_default=False)
     session.add(address)
+    if request.is_default or not any(item.is_default for item in addresses):
+        _set_default([*addresses, address], address)
     await session.flush()
     return AddressResponse.model_validate(address)
 
@@ -69,29 +113,25 @@ async def create_address(
     summary="Update a saved shipping address",
 )
 async def update_address(
-    address_id: UUID,
-    request: AddressUpdate,
-    session: Annotated[AsyncSession, Depends(get_db)],
-    user_id: UserId,
+    address_id: UUID, request: AddressUpdate, session: Database, user_id: UserId,
 ) -> AddressResponse:
-    address = await session.scalar(
-        select(ShippingAddress).where(
-            ShippingAddress.id == address_id,
-            ShippingAddress.user_id == user_id,
-        )
-    )
-    if address is None:
+    addresses = await _active_addresses(session, user_id, for_update=True)
+    address = _selected_address(addresses, address_id)
+    changes = request.model_dump(exclude_unset=True, exclude={"is_default"})
+    current = _address_values(address)
+    key = _address_key(current | changes)
+    if key != _address_key(current) and any(
+        candidate is not address and _address_key(_address_values(candidate)) == key
+        for candidate in addresses
+    ):
         raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Shipping address was not found.",
+            status_code=status.HTTP_409_CONFLICT,
+            detail="This shipping address is already saved. Select the existing address.",
         )
-    values = request.model_dump(exclude_unset=True)
-    if values.get("is_default") is True:
-        await _apply_default(session, user_id, None)
-        address.is_default = True
-    for field, value in values.items():
-        if field != "is_default":
-            setattr(address, field, value)
+    for field, value in changes.items():
+        setattr(address, field, value)
+    if request.is_default or not any(item.is_default for item in addresses):
+        _set_default(addresses, address)
     address.updated_at = datetime.now(UTC)
     await session.flush()
     return AddressResponse.model_validate(address)
@@ -100,43 +140,14 @@ async def update_address(
 @router.delete(
     "/{address_id}",
     status_code=status.HTTP_204_NO_CONTENT,
-    summary="Delete a saved shipping address",
+    summary="Remove an address from the address book",
 )
-async def delete_address(
-    address_id: UUID,
-    session: Annotated[AsyncSession, Depends(get_db)],
-    user_id: UserId,
-) -> None:
-    address = await session.scalar(
-        select(ShippingAddress).where(
-            ShippingAddress.id == address_id,
-            ShippingAddress.user_id == user_id,
-        )
-    )
-    if address is None:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Shipping address was not found.",
-        )
-    referenced = await session.scalar(
-        select(Order.id).where(Order.address_id == address.id).limit(1)
-    )
-    if referenced is not None:
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail="This address is retained for order history and cannot be deleted.",
-        )
-    was_default = address.is_default
-    await session.delete(address)
-    if was_default:
-        replacement = await session.scalar(
-            select(ShippingAddress)
-            .where(
-                ShippingAddress.user_id == user_id,
-                ShippingAddress.id != address.id,
-            )
-            .order_by(ShippingAddress.created_at.desc())
-            .limit(1)
-        )
-        if replacement is not None:
-            replacement.is_default = True
+async def delete_address(address_id: UUID, session: Database, user_id: UserId) -> None:
+    addresses = await _active_addresses(session, user_id, for_update=True)
+    address = _selected_address(addresses, address_id)
+    address.deleted_at = datetime.now(UTC)
+    address.is_default = False
+    remaining = [item for item in addresses if item is not address]
+    if remaining and not any(item.is_default for item in remaining):
+        remaining[0].is_default = True
+    await session.flush()

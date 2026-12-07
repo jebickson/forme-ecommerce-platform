@@ -1,7 +1,9 @@
 export type Category = {
   id: string;
+  parent_id?: string | null;
   name: string;
   description: string | null;
+  image_url: string | null;
   created_at: string;
   updated_at: string;
 };
@@ -13,8 +15,11 @@ export type Product = {
   description: string | null;
   sku: string;
   price: string;
+  compare_at_price?: string | null;
   stock_quantity: number;
   image_urls: string[];
+  tags: string[];
+  attributes: Record<string, string>;
   created_at: string;
   updated_at: string;
 };
@@ -24,6 +29,10 @@ export type ProductPage = {
   total: number;
   offset: number;
   limit: number;
+  facets?: {
+    categories?: { id: string; name: string; parent_id: string | null; count: number }[];
+    ratings?: { rating: number; count: number }[];
+  };
 };
 
 export type CartLine = {
@@ -121,9 +130,17 @@ export type Shipment = {
 export type Notification = {
   id: string;
   event_type:
+    | "review.approved.v1"
+    | "review.responded.v1"
     | "account.registered.v1"
     | "order.confirmed.v1"
     | "order.cancelled.v1"
+    | "return.requested.v1"
+    | "return.approved.v1"
+    | "return.rejected.v1"
+    | "refund.initiated.v1"
+    | "refund.completed.v1"
+    | "refund.failed.v1"
     | "payment.completed.v1"
     | "payment.failed.v1"
     | "shipment.created.v1"
@@ -149,6 +166,8 @@ export type Order = {
   status: OrderStatus;
   currency: "INR";
   subtotal: string;
+  coupon_code?: string | null;
+  discount_amount?: string;
   shipping_address: Omit<ShippingAddress, "id" | "is_default" | "created_at" | "updated_at">;
   reservation_expires_at: string;
   failure_reason: string | null;
@@ -216,8 +235,14 @@ export type User = {
 export type ProductFilters = {
   q?: string;
   category_id?: string;
+  subcategory_id?: string;
   min_price?: string;
   max_price?: string;
+  min_rating?: number;
+  availability?: "in_stock" | "out_of_stock";
+  discounted?: boolean;
+  sort?: "relevance" | "price_asc" | "price_desc" | "newest" | "popularity" | "rating";
+  attribute?: string[];
   offset?: number;
   limit?: number;
 };

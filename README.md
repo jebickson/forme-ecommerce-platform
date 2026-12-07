@@ -1,128 +1,52 @@
-# E-Commerce Platform
+# JebicksonShop
 
-A microservices-based e-commerce platform built with FastAPI.
-Designed as a real-world learning project covering service decomposition,
-async Python, event-driven architecture, and observability.
+A Next.js storefront for considered homewares and everyday essentials. FastAPI microservices own their domain data and exchange durable events through RabbitMQ.
 
-## Tech Stack
+## Local startup
 
-- **FastAPI** — REST API for each microservice
-- **PostgreSQL** — separate database per service
-- **Redis** — caching and session storage
-- **RabbitMQ** — event bus for inter-service communication
-- **Celery** — background task processing
-- **Nginx** — reverse proxy and API gateway
-- **Docker Compose** — local development orchestration
-- **Prometheus + Grafana** — metrics and dashboards
-- **Jaeger** — distributed tracing
+Use the ignored root `.env` and `.env.example` as a reference. Keep existing verified Brevo sender details and Razorpay Test Mode credentials.
 
-## Services
-
-| Service              | Port | Responsibility              |
-|----------------------|------|-----------------------------|
-| user-service         | 8001 | Auth, JWT, profiles         |
-| product-service      | 8002 | Catalog, search             |
-| order-service        | 8003 | Cart, checkout, history     |
-| payment-service      | 8004 | Payments, invoices          |
-| delivery-service     | 8005 | Warehouse, shipment tracking|
-| notification-service | 8006 | Email, push notifications   |
-
-## Architecture
-
-Each service:
-- Has its own PostgreSQL database (Database per Service pattern)
-- Communicates synchronously via REST (internal calls)
-- Communicates asynchronously via RabbitMQ events
-- Is independently deployable as a Docker container
-
-## Quick Start
-
-```bash
-cp .env.example .env
-make up
+```powershell
+docker compose up -d --wait
+Set-Location frontend
+npm ci
+npm run dev
 ```
 
-After startup:
+- Storefront: http://localhost:3000
+- Admin sign-in: http://localhost:3000/admin/login
+- Account recovery: http://localhost:3000/forgot-password
 
-- RabbitMQ UI: http://localhost:15672 (guest/guest)
-- Grafana: http://localhost:3000
-- Jaeger UI: http://localhost:16686
+| Service | Port | Responsibility |
+| --- | ---: | --- |
+| User | 8001 | Accounts, JWT issuance, session checks, and password recovery |
+| Product | 8002 | Catalog and stock |
+| Cart | 8003 | Redis-backed shopping bags |
+| Order | 8004 | Orders, addresses, and after-sales requests |
+| Payment | 8005 | Razorpay Test Mode checkout and refunds |
+| Delivery | 8006 | Shipment tracking |
+| Notification | 8007 | In-app notifications, Mailpit, Resend, and Brevo |
 
-## Project Structure
+PostgreSQL-backed containers apply Alembic migrations at startup. Internal service identifiers, queues, storage keys, and historical references are retained for compatibility.
 
-ecommerce-platform/
-├── services/
-│   ├── user-service/
-│   ├── product-service/
-│   ├── order-service/
-│   ├── payment-service/
-│   ├── delivery-service/
-│   └── notification-service/
-├── shared/           # Common code shared across services
-├── infrastructure/   # Nginx, Prometheus, Grafana configs
-├── .github/
-│   └── workflows/    # CI/CD pipelines
-├── docker-compose.yml
-├── Makefile
-└── .env.example
+## Password recovery
 
-## Development Workflow
+- Configure `PASSWORD_RESET_SIGNING_KEY` and `PASSWORD_RESET_MAIL_TOKEN` as separate random secrets of at least 32 characters. The signing key belongs to User Service. Only User and Notification Services share the mail authorization token.
+- Set `PUBLIC_FRONTEND_URL` to the storefront origin. Use HTTPS outside local loopback development.
+- Keep Brevo selected and configured with a verified sender. A Brevo test-recipient setting restricts delivery to that recipient. The sender display name is JebicksonShop.
+- Recovery responses are generic and rate limited with Redis. A new link replaces older links and expires after 15 minutes or one use.
+- RabbitMQ carries a reset record ID. Notification Service resolves the link over a protected endpoint and stores a content-free deduplication receipt. Security emails do not create in-app notifications.
+- A successful reset invalidates previous sessions. Deploy the upgraded User Service before dependent services start checking session versions. A User Service outage temporarily blocks authenticated actions, while public browsing stays available.
 
-```bash
-# Start infrastructure (databases, Redis, RabbitMQ)
-make up
+## Verification
 
-# Run a specific service locally
-make dev-user
+Run each backend service's pytest suite against isolated fixtures and disposable databases. The frontend checks are:
 
-# Run migrations
-make migrate-user
-
-# Run tests
-make test-user
+```powershell
+Set-Location frontend
+npm run lint
+npm run build
+npx playwright test
 ```
 
-## Testing Strategy
-
-This project follows the **Testing Pyramid** approach:
-
-- **Unit tests** — test individual functions and classes in isolation (no DB, no network)
-- **Integration tests** — test a service with its real database and Redis
-- **E2E tests** — test the full request flow through multiple services
-
-### Tools
-
-- `pytest` + `pytest-asyncio` — async test runner
-- `httpx` — async HTTP client for testing FastAPI endpoints
-- `pytest-cov` — code coverage reports
-- `factory-boy` — test data factories instead of hardcoded fixtures
-- `testcontainers` — spins up a real PostgreSQL/Redis in Docker during integration tests
-
-### Coverage Requirements
-
-Every service must maintain **minimum 80% test coverage**.
-CI pipeline will fail if coverage drops below this threshold.
-
-### Running Tests
-
-```bash
-# Unit tests only (fast)
-make test-unit
-
-# Integration tests (requires Docker)
-make test-integration
-
-# All tests with coverage report
-make test-cov
-```
-
-## Commit Convention
-
-This project follows [Conventional Commits](https://www.conventionalcommits.org/):
-
-- `feat:` — new feature
-- `fix:` — bug fix
-- `chore:` — tooling, config, dependencies
-- `docs:` — documentation
-- `test:` — tests
-- `refactor:` — code refactoring
+Browser tests use Chrome and mocked APIs. Get approval before sending any live test email.

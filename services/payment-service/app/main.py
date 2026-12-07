@@ -13,7 +13,7 @@ from app.config import settings
 from app.database import AsyncSessionLocal, engine, get_db
 from app.gateway import RazorpayGateway
 from app.outbox import PaymentOutboxPublisher
-from app.routers import payments, webhooks
+from app.routers import payments, refunds, webhooks
 from app.services import PaymentService
 
 logger = logging.getLogger(__name__)
@@ -72,7 +72,9 @@ app = FastAPI(
     lifespan=lifespan,
 )
 app.include_router(payments.router)
+app.include_router(payments.admin_router)
 app.include_router(webhooks.router)
+app.include_router(refunds.router)
 
 
 @app.get("/health", tags=["Health"])

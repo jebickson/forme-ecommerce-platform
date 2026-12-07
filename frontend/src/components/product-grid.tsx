@@ -24,7 +24,7 @@ export function ProductGrid({
   const isClient = useIsClient();
   const query = useQuery({
     queryKey: ["products", filters ?? {}],
-    queryFn: () => getProducts(filters),
+    queryFn: ({ signal }) => getProducts(filters, signal),
     enabled: isClient,
   });
 

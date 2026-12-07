@@ -1,5 +1,6 @@
 from functools import lru_cache
 from pathlib import Path
+from typing import Literal
 from urllib.parse import quote
 
 from pydantic import AliasChoices, Field, SecretStr
@@ -22,7 +23,11 @@ class Settings(BaseSettings):
     )
     secret_key: str = Field(default="local-dev-secret-key", min_length=16)
     algorithm: str = "HS256"
+    admin_user_ids: str = ""
     user_service_url: str = "http://localhost:8001"
+    order_service_url: str = "http://localhost:8004"
+    invoice_service_token: SecretStr = SecretStr("local-dev-invoice-service-token")
+    password_reset_mail_token: SecretStr = SecretStr("")
     user_service_token: SecretStr = SecretStr("local-dev-user-service-token")
     request_connect_timeout: float = Field(default=1.5, gt=0, le=10)
     request_read_timeout: float = Field(default=5, gt=0, le=30)
@@ -43,7 +48,7 @@ class Settings(BaseSettings):
     smtp_use_tls: bool = False
     smtp_starttls: bool = False
     email_from: str = "hello@forme.local"
-    email_from_name: str = "Forme"
+    email_from_name: str = "JebicksonShop"
     public_frontend_url: str = Field(
         default="http://localhost:3000",
         validation_alias=AliasChoices("PUBLIC_FRONTEND_URL", "STOREFRONT_URL"),
@@ -53,11 +58,17 @@ class Settings(BaseSettings):
     email_max_retries: int = Field(default=5, ge=0, le=20)
     email_retry_base_seconds: int = Field(default=5, ge=1, le=300)
     email_retry_max_seconds: int = Field(default=900, ge=1, le=86400)
+    email_provider: Literal["smtp", "resend", "brevo"] = "resend"
     resend_enabled: bool = False
     resend_api_key: SecretStr | None = None
     resend_from_email: str = "onboarding@resend.dev"
-    resend_from_name: str = "Forme"
+    resend_from_name: str = "JebicksonShop"
     resend_test_recipient: str | None = None
+    brevo_enabled: bool = False
+    brevo_api_key: SecretStr | None = None
+    brevo_sender_email: str | None = None
+    brevo_sender_name: str = "JebicksonShop"
+    brevo_test_recipient: str | None = None
 
     model_config = SettingsConfigDict(
         env_file=ROOT_ENV_FILE,

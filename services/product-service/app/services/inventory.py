@@ -129,11 +129,18 @@ class InventoryService:
     ) -> tuple[str, datetime | None, int]:
         await self._lock_reservation_id(reservation_id)
         reservations = await self._reservation_rows(reservation_id, lock=True)
+        if reason == "restocked" and any(row.return_case_id for row in reservations):
+            raise HTTPException(409, "This order already has a returned stock adjustment.")
         if not reservations:
+            if reason == "restocked":
+                raise HTTPException(status_code=404, detail="Committed inventory reservation was not found.")
             return "released", None, 0
 
+        if reason == "restocked" and any(row.status not in {"committed", "released"} for row in reservations):
+            raise HTTPException(status_code=409, detail="Only committed inventory can be restocked.")
+        source_status = "committed" if reason == "restocked" else "reserved"
         product_ids = sorted(
-            {row.product_id for row in reservations if row.status == "reserved"}
+            {row.product_id for row in reservations if row.status == source_status}
         )
         products: dict[UUID, Product] = {}
         if product_ids:
@@ -147,7 +154,7 @@ class InventoryService:
 
         released_items = 0
         for reservation in reservations:
-            if reservation.status != "reserved":
+            if reservation.status != source_status:
                 continue
             product = products.get(reservation.product_id)
             if product is not None:
@@ -157,6 +164,32 @@ class InventoryService:
 
         await self._session.flush()
         return reservations[0].status, reservations[0].expires_at, released_items
+
+    async def restock_return(self, reservation_id: UUID, case_id: UUID, items) -> None:
+        await self._lock_reservation_id(reservation_id)
+        rows = await self._reservation_rows(reservation_id, lock=True)
+        selected = {item.product_id: item.quantity for item in items}
+        reservations = {row.product_id: row for row in rows}
+        if len(selected) != len(items) or any(
+            product not in reservations or reservations[product].status != "committed"
+            or quantity > reservations[product].quantity
+            for product, quantity in selected.items()
+        ):
+            raise HTTPException(409, "Return quantities do not match committed inventory.")
+        prior = {row.product_id: row.returned_quantity for row in rows if row.return_case_id == case_id}
+        if prior == selected:
+            return
+        if any(row.return_case_id for row in rows):
+            raise HTTPException(409, "A different stock adjustment already exists for this order.")
+        products = await self._session.scalars(
+            select(Product).where(Product.id.in_(selected)).order_by(Product.id).with_for_update()
+        )
+        for product in products:
+            quantity = selected[product.id]
+            product.stock_quantity += quantity
+            reservations[product.id].return_case_id = case_id
+            reservations[product.id].returned_quantity = quantity
+        await self._session.flush()
 
     async def commit(self, reservation_id: UUID) -> str:
         await self._lock_reservation_id(reservation_id)

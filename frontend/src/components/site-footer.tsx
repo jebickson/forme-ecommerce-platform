@@ -7,7 +7,7 @@ export function SiteFooter() {
       <div className="page-container grid gap-10 py-12 md:grid-cols-[1.4fr_1fr_1fr] md:py-16">
         <div>
           <Link className="font-heading text-3xl font-semibold tracking-[-0.08em]" href="/">
-            forme<span className="text-primary">.</span>
+            jebicksonshop<span className="text-primary">.</span>
           </Link>
           <p className="mt-4 max-w-sm text-sm leading-6 text-muted-foreground">
             Considered essentials for quieter, more intentional everyday living.
@@ -19,6 +19,7 @@ export function SiteFooter() {
             <Link className="hover:text-foreground" href="/products">Shop all</Link>
             <Link className="hover:text-foreground" href="/categories">Categories</Link>
             <Link className="hover:text-foreground" href="/account">Your account</Link>
+            <Link className="hover:text-foreground" href="/about">About JebicksonShop</Link>
           </div>
         </div>
         <div>
@@ -35,7 +36,7 @@ export function SiteFooter() {
         </div>
       </div>
       <div className="page-container flex flex-col gap-2 border-t border-border/70 py-5 text-xs text-muted-foreground sm:flex-row sm:items-center sm:justify-between">
-        <span>© Forme Studio</span>
+        <span>© JebicksonShop</span>
         <span>Thoughtful design, for everyday living.</span>
       </div>
     </footer>

@@ -59,14 +59,16 @@ async def get_current_user(
             settings.secret_key,
             algorithms=[settings.algorithm],
         )
-        user_id: str = payload.get("sub")
-        if user_id is None:
+        subject = payload.get("sub")
+        if payload.get("type") != "access" or not isinstance(subject, str):
             raise credentials_exception
-    except JWTError:
-        raise credentials_exception
+        user_id = uuid.UUID(subject)
+    except (JWTError, ValueError) as error:
+        raise credentials_exception from error
 
-    user = await repo.get_by_id(uuid.UUID(user_id))
-    if user is None:
+    user = await repo.get_by_id(user_id)
+    version = payload.get("sv", 0)
+    if user is None or type(version) is not int or version != user.session_version:
         raise credentials_exception
     return user
 
@@ -81,6 +83,22 @@ async def get_current_active_user(
         )
     return current_user
 
+
+async def require_admin(
+    current_user: Annotated[User, Depends(get_current_active_user)],
+) -> User:
+    allowed_ids = {
+        value.strip().lower()
+        for value in settings.admin_user_ids.split(",")
+        if value.strip()
+    }
+    if str(current_user.id).lower() not in allowed_ids:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="This operation is restricted to configured administrators.",
+        )
+    return current_user
+
 async def get_user_service(
     repo: Annotated[UserRepository, Depends(get_user_repository)],
 ) -> UserService:
@@ -92,4 +110,5 @@ DBSession = Annotated[AsyncSession, Depends(get_db)]
 RedisClient = Annotated[aioredis.Redis, Depends(get_redis)]
 UserRepo = Annotated[UserRepository, Depends(get_user_repository)]
 CurrentUser = Annotated[User, Depends(get_current_active_user)]
+AdminUser = Annotated[User, Depends(require_admin)]
 UserServiceDep = Annotated[UserService, Depends(get_user_service)]

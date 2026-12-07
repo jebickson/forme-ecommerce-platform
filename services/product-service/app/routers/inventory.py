@@ -2,6 +2,7 @@ from typing import Annotated
 from uuid import UUID
 
 from fastapi import APIRouter, Depends
+from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database import get_db
@@ -15,6 +16,25 @@ from app.schemas import (
 from app.services.inventory import InventoryService
 
 router = APIRouter(prefix="/internal/inventory", tags=["Internal Inventory"])
+
+
+class ReturnedItem(BaseModel):
+    product_id: UUID
+    quantity: int = Field(strict=True, ge=1)
+
+
+class ReturnRestock(BaseModel):
+    case_id: UUID
+    items: list[ReturnedItem] = Field(min_length=1, max_length=100)
+
+
+@router.post("/reservations/{reservation_id}/return")
+async def restock_return(
+    reservation_id: UUID, request: ReturnRestock,
+    session: Annotated[AsyncSession, Depends(get_db)], _service: InternalService,
+) -> dict:
+    await InventoryService(session).restock_return(reservation_id, request.case_id, request.items)
+    return {"status": "restocked"}
 
 
 @router.post(

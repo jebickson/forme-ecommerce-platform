@@ -54,19 +54,36 @@ export async function apiFetch<T>(
         ? body.detail
         : typeof body?.message === "string"
           ? body.message
-          : "Something went wrong. Please try again.";
+          : path.startsWith("/api/cart")
+            ? (response.status === 422
+              ? "The cart could not accept that product or quantity."
+              : "The cart service could not complete the request. Check your bag before retrying.")
+            : "Something went wrong. Please try again.";
     throw new ApiError(detail, response.status);
   }
   return body as T;
 }
 
-export function getProducts(filters: ProductFilters = {}): Promise<ProductPage> {
+export function getProducts(filters: ProductFilters = {}, signal?: AbortSignal): Promise<ProductPage> {
   const params = new URLSearchParams();
   for (const [key, value] of Object.entries(filters)) {
-    if (value !== undefined && value !== "") params.set(key, String(value));
+    if (Array.isArray(value)) {
+      for (const item of value) params.append(key, item);
+    } else if (value !== undefined && value !== "") {
+      params.set(key, String(value));
+    }
   }
   const query = params.size ? `?${params.toString()}` : "";
-  return apiFetch<ProductPage>(`/api/products${query}`);
+  return apiFetch<ProductPage>(`/api/products${query}`, { signal });
+}
+
+export type SearchSuggestions = {
+  products: { id: string; name: string; price: string; image_url: string | null }[];
+  trending: { query: string; count: number }[];
+};
+
+export function getSearchSuggestions(query: string, signal?: AbortSignal): Promise<SearchSuggestions> {
+  return apiFetch<SearchSuggestions>(`/api/search/suggestions?q=${encodeURIComponent(query)}`, { signal });
 }
 
 export function getProduct(id: string): Promise<Product> {
@@ -88,6 +105,20 @@ export function createAddress(
     method: "POST",
     body: JSON.stringify(values),
   });
+}
+
+export function updateAddress(
+  id: string,
+  values: Partial<ShippingAddressInput>,
+): Promise<ShippingAddress> {
+  return apiFetch<ShippingAddress>(`/api/addresses/${encodeURIComponent(id)}`, {
+    method: "PUT",
+    body: JSON.stringify(values),
+  });
+}
+
+export function deleteAddress(id: string): Promise<null> {
+  return apiFetch<null>(`/api/addresses/${encodeURIComponent(id)}`, { method: "DELETE" });
 }
 
 export function getOrders(): Promise<OrderPage> {
@@ -135,11 +166,13 @@ export function cancelOrder(orderId: string): Promise<Order> {
 export function createOrder(
   addressId: string,
   idempotencyKey: string,
+  couponCode?: string | null,
+  expectedDiscount?: string,
 ): Promise<CreateOrderResponse> {
   return apiFetch<CreateOrderResponse>("/api/orders", {
     method: "POST",
     headers: { "Idempotency-Key": idempotencyKey },
-    body: JSON.stringify({ address_id: addressId }),
+    body: JSON.stringify({ address_id: addressId, coupon_code: couponCode || undefined, expected_discount: couponCode ? expectedDiscount : undefined }),
   });
 }
 

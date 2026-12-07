@@ -9,7 +9,7 @@ export const metadata: Metadata = { title: "Create an account" };
 export default function RegisterPage() {
   return (
     <AuthShell
-      description="A few details, and your own little corner of Forme is ready."
+      description="A few details, and your own little corner of JebicksonShop is ready."
       eyebrow="Make yourself at home"
       footer={
         <>

@@ -3,18 +3,20 @@
 import Image from "next/image";
 import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
-import { ArrowLeft, ArrowRight, Check, Package2, Plus, ShieldCheck } from "lucide-react";
-import { useState } from "react";
+import { ArrowLeft, Check, Package2, Plus, ShieldCheck } from "lucide-react";
+import { useEffect, useState } from "react";
 import { toast } from "sonner";
 
 import { EmptyState } from "@/components/empty-state";
-import { ProductCard } from "@/components/product-card";
-import { SectionHeading } from "@/components/section-heading";
+import { RecommendationShelf } from "@/components/recommendation-shelf";
+import { FrequentlyBoughtTogether } from "@/components/frequently-bought-together";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
-import { ApiError, apiFetch, getProducts } from "@/lib/api";
+import { ApiError, apiFetch, useCurrentUserQueryOptions } from "@/lib/api";
 import { formatPrice } from "@/lib/format";
 import type { Category, Product } from "@/lib/types";
+import { FavoriteButton } from "@/components/wishlist-controls";
+import { ProductReviews } from "@/components/reviews";
 import { useCart } from "@/lib/use-cart";
 import { useIsClient } from "@/lib/use-is-client";
 
@@ -26,6 +28,7 @@ export function ProductExperience({ productId }: { productId: string }) {
     retry: false,
     enabled: isClient,
   });
+  const user = useQuery(useCurrentUserQueryOptions());
   const category = useQuery({
     queryKey: ["category", product.data?.category_id],
     queryFn: () =>
@@ -37,7 +40,16 @@ export function ProductExperience({ productId }: { productId: string }) {
   });
   const [selectedImage, setSelectedImage] = useState(0);
   const [imageFailed, setImageFailed] = useState(false);
-  const { addItem } = useCart();
+  const { addItem, isAdding } = useCart();
+
+  useEffect(() => {
+    if (product.data?.id && user.data?.id) {
+      void apiFetch("/api/recommendations/activity", {
+        method: "POST",
+        body: JSON.stringify({ product_id: product.data.id, event_type: "view" }),
+      }).catch(() => undefined);
+    }
+  }, [product.data?.id, user.data?.id]);
 
   if (product.isPending) {
     return (
@@ -80,7 +92,7 @@ export function ProductExperience({ productId }: { productId: string }) {
   const inStock = item.stock_quantity > 0;
   const addToBag = async () => {
     try {
-      await addItem(item);
+      if (!await addItem(item)) return;
       toast.success(`${item.name} added to your bag.`);
     } catch (error) {
       toast.error(
@@ -155,6 +167,7 @@ export function ProductExperience({ productId }: { productId: string }) {
             <h1 className="font-heading text-4xl leading-[1.06] tracking-[-0.055em] sm:text-5xl">
               {item.name}
             </h1>
+            <FavoriteButton id={item.id} name={item.name} />
             <p className="mt-5 text-2xl font-medium tracking-tight tabular-nums">
               {formatPrice(item.price)}
             </p>
@@ -172,7 +185,7 @@ export function ProductExperience({ productId }: { productId: string }) {
             </div>
             <Button
               className="mt-5 h-12 w-full rounded-full sm:w-auto sm:min-w-56"
-              disabled={!inStock}
+              disabled={!inStock || isAdding}
               onClick={() => void addToBag()}
             >
               <Plus className="size-4" />
@@ -198,45 +211,11 @@ export function ProductExperience({ productId }: { productId: string }) {
         </div>
       </div>
 
-      <section className="bg-card/50 py-14 sm:py-16">
-        <div className="page-container">
-          <SectionHeading
-            action={
-              <Button
-                className="rounded-full"
-                nativeButton={false}
-                render={<Link href="/products" />}
-                variant="outline"
-              >
-                See all pieces <ArrowRight className="ml-1 size-4" />
-              </Button>
-            }
-            eyebrow="A little more to love"
-            title="Explore the collection"
-          />
-          <RelatedProducts currentId={item.id} />
-        </div>
-      </section>
+      <ProductReviews key={item.id} id={item.id} />
+      <FrequentlyBoughtTogether productId={item.id} />
+      <RecommendationShelf mode="similar" productId={item.id} title="Similar pieces" description="Find considered pieces with details and materials in common." />
+      <RecommendationShelf mode="home" title="You may also like" />
+      <RecommendationShelf mode="recently-viewed" />
     </>
-  );
-}
-
-function RelatedProducts({ currentId }: { currentId: string }) {
-  const isClient = useIsClient();
-  const related = useQuery({
-    queryKey: ["products", { limit: 5, offset: 0 }],
-    queryFn: () => getProducts({ limit: 5 }),
-    enabled: isClient,
-  });
-  if (related.isPending || related.isError) return null;
-  const items = related.data.items.filter((item) => item.id !== currentId).slice(0, 4);
-  if (!items.length) return null;
-
-  return (
-    <div className="product-grid columns-4">
-      {items.map((product, index) => (
-        <ProductCard index={index} key={product.id} product={product} />
-      ))}
-    </div>
   );
 }

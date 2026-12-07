@@ -1,4 +1,5 @@
 import asyncio
+import base64
 import hashlib
 import html
 import logging
@@ -8,6 +9,7 @@ from email.message import EmailMessage
 from email.utils import formataddr
 from typing import Any
 
+import httpx
 import resend
 from resend.exceptions import ResendError
 from resend.http_client_requests import RequestsClient
@@ -16,6 +18,7 @@ from app.config import settings
 
 logger = logging.getLogger(__name__)
 RESEND_TEST_SENDER = "onboarding@resend.dev"
+BREVO_API_URL = "https://api.brevo.com/v3/smtp/email"
 
 
 @dataclass(frozen=True)
@@ -30,8 +33,26 @@ class SendReceipt:
     provider_message_id: str | None
 
 
+@dataclass(frozen=True)
+class EmailAttachment:
+    filename: str
+    content: bytes
+    content_type: str = "application/pdf"
+
+
 class ResendRecipientNotAllowed(Exception):
     pass
+
+
+class BrevoRecipientNotAllowed(Exception):
+    pass
+
+
+class BrevoAPIError(Exception):
+    def __init__(self, status_code: int, code: str) -> None:
+        super().__init__(f"Brevo returned HTTP {status_code}.")
+        self.status_code = status_code
+        self.code = code
 
 
 def build_email_content(
@@ -39,6 +60,8 @@ def build_email_content(
     message: str,
     cta_url: str,
     event_data: dict[str, Any] | None = None,
+    *,
+    cta_label: str = "View your order",
 ) -> EmailContent:
     event_data = event_data or {}
     safe_title = html.escape(title)
@@ -56,6 +79,12 @@ def build_email_content(
     if status_text:
         detail_rows.append(_detail_row("Status", str(status_text)))
         text_rows.append(f"Status: {status_text}")
+
+    discount = _inr(event_data.get("discount_amount"))
+    if discount and event_data.get("coupon_code"):
+        label = f"Coupon {event_data['coupon_code']}"
+        detail_rows.append(_detail_row(label, f"−{discount}"))
+        text_rows.append(f"{label}: −{discount}")
 
     amount = _amount_text(event_data)
     if amount:
@@ -133,7 +162,7 @@ def build_email_content(
           style="max-width:580px;background:#fff;border:1px solid #e6ebe3;border-radius:20px;overflow:hidden">
           <tr><td style="padding:28px 32px;background:#34443a;color:#fff">
             <div style="font-size:27px;font-weight:700;letter-spacing:-2px">
-              forme<span style="color:#a8b99a">.</span>
+              jebicksonshop<span style="color:#a8b99a">.</span>
             </div>
             <div style="margin-top:8px;font-size:10px;letter-spacing:2px;color:#e0e8dc">
               THOUGHTFUL OBJECTS, MADE TO LAST
@@ -141,7 +170,7 @@ def build_email_content(
           </td></tr>
           <tr><td style="padding:34px 32px 38px">
             <p style="margin:0 0 10px;color:#71806f;font-size:11px;font-weight:700;letter-spacing:1.6px;text-transform:uppercase">
-              A note from Forme
+              A note from JebicksonShop
             </p>
             <h1 style="margin:0 0 14px;color:#303830;font-size:25px;line-height:1.3">{safe_title}</h1>
             <p style="margin:0;color:#626a61;font-size:15px;line-height:1.75">{safe_message}</p>
@@ -149,13 +178,13 @@ def build_email_content(
             <a href="{safe_url}"
               style="display:inline-block;margin-top:27px;padding:14px 22px;border-radius:999px;
                 background:#526b56;color:#fff;text-decoration:none;font-size:13px;font-weight:700">
-              View your order
+              {html.escape(cta_label)}
             </a>
           </td></tr>
           <tr><td style="padding:20px 32px;border-top:1px solid #e8eee8;background:#fafbf9">
             <p style="margin:0;color:#788076;font-size:11px;line-height:1.7">
-              Thank you for choosing Forme. Thoughtful design, for everyday living.<br>
-              You received this message because of activity on your Forme account.
+              Thank you for choosing JebicksonShop. Thoughtful design, for everyday living.<br>
+              You received this message because of activity on your JebicksonShop account.
             </p>
           </td></tr>
         </table>
@@ -170,9 +199,9 @@ def build_email_content(
             message,
             *text_rows,
             "",
-            f"View your order: {cta_url}",
+            f"{cta_label}: {cta_url}",
             "",
-            "Thank you for choosing Forme. Thoughtful design, for everyday living.",
+            "Thank you for choosing JebicksonShop. Thoughtful design, for everyday living.",
         ]
     )
     return EmailContent(subject=title, html_body=html_body, text_body=text_body)
@@ -195,6 +224,7 @@ class EmailSender:
         html_body: str,
         text_body: str,
         event_id: str,
+        attachments: tuple[EmailAttachment, ...] = (),
     ) -> SendReceipt:
         if not settings.smtp_host:
             raise RuntimeError("SMTP is not configured.")
@@ -205,6 +235,8 @@ class EmailSender:
         message["Message-ID"] = f"<{_message_hash(event_id, recipient)}@forme.local>"
         message.set_content(text_body)
         message.add_alternative(html_body, subtype="html")
+        for attachment in attachments:
+            message.add_attachment(attachment.content, maintype="application", subtype="pdf", filename=attachment.filename)
         await asyncio.to_thread(self._send_sync, message)
         return SendReceipt(provider_message_id=message["Message-ID"])
 
@@ -243,14 +275,16 @@ class EmailSender:
 class ResendEmailSender:
     @property
     def enabled(self) -> bool:
-        return settings.resend_enabled
+        return settings.resend_enabled and settings.email_provider == "resend"
 
     @property
     def configured(self) -> bool:
         return self.enabled and bool(settings.resend_api_key)
 
     def suppression_reason(self, recipient: str) -> str | None:
-        if not self.enabled:
+        if settings.email_provider != "resend":
+            return "resend_not_selected"
+        if not settings.resend_enabled:
             return "resend_disabled"
         if not settings.resend_api_key:
             return "resend_api_key_missing"
@@ -269,6 +303,7 @@ class ResendEmailSender:
         html_body: str,
         text_body: str,
         event_id: str,
+        attachments: tuple[EmailAttachment, ...] = (),
     ) -> SendReceipt:
         reason = self.suppression_reason(recipient)
         if reason is not None:
@@ -280,6 +315,7 @@ class ResendEmailSender:
             html_body,
             text_body,
             event_id,
+            attachments,
         )
 
     @staticmethod
@@ -289,6 +325,7 @@ class ResendEmailSender:
         html_body: str,
         text_body: str,
         event_id: str,
+        attachments: tuple[EmailAttachment, ...] = (),
     ) -> SendReceipt:
         api_key = settings.resend_api_key
         if api_key is None:
@@ -298,14 +335,21 @@ class ResendEmailSender:
             timeout=max(1, int(settings.email_request_timeout_seconds))
         )
         sender = formataddr((settings.resend_from_name, settings.resend_from_email))
-        response = resend.Emails.send(
-            {
+        body = {
                 "from": sender,
                 "to": [recipient],
                 "subject": subject,
                 "html": html_body,
                 "text": text_body,
-            },
+            }
+        if attachments:
+            body["attachments"] = [
+                    {"filename": attachment.filename,
+                     "content": base64.b64encode(attachment.content).decode("ascii")}
+                    for attachment in attachments
+                ]
+        response = resend.Emails.send(
+            body,
             {
                 "idempotency_key": (
                     f"forme-email/{event_id}/resend/"
@@ -319,7 +363,92 @@ class ResendEmailSender:
         )
 
 
+class BrevoEmailSender:
+    @property
+    def enabled(self) -> bool:
+        return settings.brevo_enabled and settings.email_provider == "brevo"
+
+    def suppression_reason(self, recipient: str) -> str | None:
+        if settings.email_provider != "brevo":
+            return "brevo_not_selected"
+        if not settings.brevo_enabled:
+            return "brevo_disabled"
+        if not settings.brevo_api_key:
+            return "brevo_api_key_missing"
+        if not settings.brevo_sender_email:
+            return "brevo_sender_missing"
+        allowed = (settings.brevo_test_recipient or "").strip().casefold()
+        if allowed and recipient.strip().casefold() != allowed:
+            return "brevo_test_recipient_mismatch"
+        return None
+
+    async def send(
+        self,
+        recipient: str,
+        subject: str,
+        html_body: str,
+        text_body: str,
+        event_id: str,
+        attachments: tuple[EmailAttachment, ...] = (),
+    ) -> SendReceipt:
+        reason = self.suppression_reason(recipient)
+        if reason is not None:
+            raise BrevoRecipientNotAllowed(reason)
+
+        api_key = settings.brevo_api_key
+        sender_email = settings.brevo_sender_email
+        if api_key is None or sender_email is None:
+            raise RuntimeError("Brevo sender configuration is incomplete.")
+
+        request_body = {
+            "sender": {
+                "email": sender_email.strip(),
+                "name": settings.brevo_sender_name,
+            },
+            "to": [{"email": recipient}],
+            "subject": subject,
+            "htmlContent": html_body,
+            "textContent": text_body,
+        }
+        if attachments:
+            request_body["attachment"] = [
+                {"name": attachment.filename,
+                 "content": base64.b64encode(attachment.content).decode("ascii")}
+                for attachment in attachments
+            ]
+        headers = {
+            "api-key": api_key.get_secret_value(),
+            "accept": "application/json",
+            "content-type": "application/json",
+        }
+        async with httpx.AsyncClient(
+            timeout=settings.email_request_timeout_seconds
+        ) as client:
+            response = await client.post(
+                BREVO_API_URL,
+                headers=headers,
+                json=request_body,
+            )
+
+        try:
+            response_body = response.json()
+        except ValueError:
+            response_body = {}
+        if response.is_error:
+            raw_code = (
+                response_body.get("code") if isinstance(response_body, dict) else None
+            )
+            code = _safe_provider_code(raw_code)
+            raise BrevoAPIError(response.status_code, code)
+        if not isinstance(response_body, dict):
+            response_body = {}
+        message_id = response_body.get("messageId")
+        return SendReceipt(provider_message_id=str(message_id) if message_id else None)
+
+
 def retryable_email_error(error: Exception) -> bool:
+    if isinstance(error, BrevoAPIError):
+        return error.status_code in {408, 429} or error.status_code >= 500
     if isinstance(error, ResendError):
         try:
             status_code = int(error.code)
@@ -328,10 +457,17 @@ def retryable_email_error(error: Exception) -> bool:
         return status_code == 429 or status_code >= 500
     if isinstance(error, smtplib.SMTPResponseException):
         return 400 <= error.smtp_code < 500
-    return not isinstance(error, (ValueError, ResendRecipientNotAllowed))
+    return not isinstance(
+        error,
+        (ValueError, ResendRecipientNotAllowed, BrevoRecipientNotAllowed),
+    )
 
 
 def sanitized_error(error: Exception) -> str:
+    if isinstance(error, BrevoAPIError):
+        return f"brevo:{error.status_code}:{error.code}"[:200]
+    if isinstance(error, BrevoRecipientNotAllowed):
+        return "brevo:recipient_not_allowed"
     if isinstance(error, ResendError):
         code = str(error.code)
         error_type = "".join(
@@ -375,3 +511,10 @@ def _inr(value: object) -> str | None:
 def _message_hash(event_id: str, recipient: str) -> str:
     value = f"{event_id}:{recipient.casefold()}".encode()
     return hashlib.sha256(value).hexdigest()
+
+
+def _safe_provider_code(value: object) -> str:
+    if value is None:
+        return "provider_error"
+    code = "".join(char for char in str(value) if char.isalnum() or char in "_-.")[:60]
+    return code or "provider_error"

@@ -2,11 +2,46 @@ import asyncio
 from decimal import Decimal
 from uuid import UUID, uuid4
 
+import httpx
+
+from app.dependencies import verify_session
 from tests.conftest import PRODUCT_ID, access_token
 
 
 def auth(user_id: UUID) -> dict[str, str]:
     return {"Authorization": f"Bearer {access_token(user_id)}"}
+
+
+async def test_add_verifies_session_and_handles_empty_product_images(cart_client, monkeypatch):
+    client, _, products = cart_client
+    products.products[PRODUCT_ID].image_urls = []
+    user = auth(uuid4())
+    session_status = 401
+    seen = []
+
+    def session(request):
+        assert request.url.path == "/auth/session"
+        assert request.headers["Authorization"] == user["Authorization"]
+        seen.append(request.url.host)
+        return httpx.Response(session_status)
+
+    real_client = httpx.AsyncClient
+
+    def session_client(**kwargs):
+        return real_client(transport=httpx.MockTransport(session), **kwargs)
+
+    monkeypatch.setattr("app.dependencies.verify_session", verify_session)
+    monkeypatch.setattr("app.dependencies.httpx.AsyncClient", session_client)
+    payload = {"product_id": str(PRODUCT_ID), "quantity": 1}
+    assert (await client.post("/cart/items", headers=user, json=payload)).status_code == 401
+    session_status = 204
+    added = await client.post("/cart/items", headers=user, json=payload)
+    assert added.status_code == 200, added.text
+    assert added.json()["items"][0]["product"]["image_urls"] == []
+    restored = await client.get("/cart", headers=user)
+    assert restored.json()["item_count"] == 1
+    assert restored.json()["items"][0]["product"]["image_urls"] == []
+    assert len(seen) == 3
 
 
 async def test_authentication_and_server_pricing(cart_client):

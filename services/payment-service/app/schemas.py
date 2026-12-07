@@ -132,6 +132,27 @@ class PaymentPage(BaseModel):
     total: int
 
 
+class AdminPaymentResponse(BaseModel):
+    id: UUID
+    order_id: UUID
+    user_id: UUID
+    amount_paise: int
+    currency: Literal["INR"]
+    status: PaymentStatus
+    gateway_order_reference: str | None
+    gateway_payment_reference: str | None
+    refund_reference: str | None
+    created_at: datetime
+    updated_at: datetime
+
+
+class AdminPaymentPage(BaseModel):
+    items: list[AdminPaymentResponse]
+    total: int
+    offset: int
+    limit: int
+
+
 class PaymentResult(BaseModel):
     payment_id: UUID
     order_id: UUID

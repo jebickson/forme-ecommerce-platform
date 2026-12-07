@@ -8,11 +8,18 @@ import "./globals.css";
 
 export const metadata: Metadata = {
   title: {
-    default: "Forme — considered essentials for everyday living",
-    template: "%s — Forme",
+    default: "JebicksonShop — considered essentials for everyday living",
+    template: "%s — JebicksonShop",
   },
   description:
-    "Discover thoughtful objects, homewares and everyday essentials, selected for enduring design.",
+    "Shop thoughtful objects, homewares and everyday essentials at JebicksonShop.",
+  openGraph: {
+    type: "website",
+    siteName: "JebicksonShop",
+    title: "JebicksonShop",
+    description: "Considered homewares and essentials for everyday living.",
+  },
+  applicationName: "JebicksonShop",
 };
 
 export default function RootLayout({ children }: Readonly<{ children: ReactNode }>) {

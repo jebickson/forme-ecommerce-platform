@@ -37,6 +37,27 @@ def reservation_payload(product_id: uuid.UUID, reservation_id: uuid.UUID) -> dic
 
 
 @pytest.mark.asyncio
+async def test_partial_return_restock_is_quantity_checked_and_idempotent(client, db_session, inventory_product):
+    reservation_id, case_id = uuid.uuid4(), uuid.uuid4()
+    headers = {"X-Service-Token": "local-dev-internal-token"}
+    base = "/internal/inventory/reservations"
+    assert (await client.post(base, json=reservation_payload(inventory_product.id, reservation_id), headers=headers)).status_code == 200
+    assert (await client.post(f"{base}/{reservation_id}/commit", headers=headers)).status_code == 200
+    path = f"{base}/{reservation_id}/return"
+    payload = {"case_id": str(case_id), "items": [{"product_id": str(inventory_product.id), "quantity": 1}]}
+    assert (await client.post(path, json=payload)).status_code == 401
+    assert (await client.post(path, json={**payload, "items": [
+        {"product_id": str(inventory_product.id), "quantity": 3},
+    ]}, headers=headers)).status_code == 409
+    for _ in range(2):
+        assert (await client.post(path, json=payload, headers=headers)).status_code == 200
+    assert (await client.post(path, json={**payload, "case_id": str(uuid.uuid4())}, headers=headers)).status_code == 409
+    assert (await client.post(f"{base}/{reservation_id}/release", json={"reason": "restocked"}, headers=headers)).status_code == 409
+    await db_session.refresh(inventory_product)
+    assert inventory_product.stock_quantity == 3
+
+
+@pytest.mark.asyncio
 async def test_reservation_is_idempotent_and_release_restores_stock(
     client,
     db_session,
@@ -139,3 +160,25 @@ async def test_commit_inventory_is_idempotent_and_cannot_be_released(
     assert released.json()["status"] == "committed"
     await db_session.refresh(inventory_product)
     assert inventory_product.stock_quantity == 2
+
+
+@pytest.mark.asyncio
+async def test_restock_only_restores_committed_inventory_once(client, db_session, inventory_product):
+    reservation_id = uuid.uuid4()
+    headers = {"X-Service-Token": "local-dev-internal-token"}
+    base = f"/internal/inventory/reservations/{reservation_id}"
+    response = await client.post(
+        "/internal/inventory/reservations",
+        json=reservation_payload(inventory_product.id, reservation_id), headers=headers,
+    )
+    assert response.status_code == 200
+    assert (await client.post(base + "/commit", headers=headers)).status_code == 200
+    await db_session.refresh(inventory_product)
+    assert inventory_product.stock_quantity == 2
+    assert (await client.post(base + "/release", json={"reason": "cancelled"}, headers=headers)).json()["released_items"] == 0
+    first = await client.post(base + "/release", json={"reason": "restocked"}, headers=headers)
+    retry = await client.post(base + "/release", json={"reason": "restocked"}, headers=headers)
+    assert first.json()["released_items"] == 1
+    assert retry.json()["released_items"] == 0
+    await db_session.refresh(inventory_product)
+    assert inventory_product.stock_quantity == 4

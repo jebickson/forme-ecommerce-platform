@@ -2,6 +2,8 @@ FROM python:3.12-slim
 
 WORKDIR /app
 
+RUN apt-get update && apt-get install -y --no-install-recommends fonts-dejavu-core && rm -rf /var/lib/apt/lists/*
+
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1
 
@@ -13,7 +15,8 @@ COPY alembic ./alembic
 COPY alembic.ini .
 
 RUN adduser --disabled-password --gecos "" appuser && \
-    chown -R appuser:appuser /app
+    mkdir -p /var/lib/jebicksonshop/invoices && \
+    chown -R appuser:appuser /app /var/lib/jebicksonshop
 USER appuser
 
 EXPOSE 8004

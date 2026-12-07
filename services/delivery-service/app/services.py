@@ -4,13 +4,14 @@ import uuid
 from datetime import UTC, datetime, timedelta
 
 from fastapi import HTTPException, status
-from sqlalchemy import func, select
+from sqlalchemy import String, cast, func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.config import settings
 from app.models import (
+    AdminAuditLog,
     DeliveryOutboxEvent,
     ProcessedPaymentEvent,
     Shipment,
@@ -144,6 +145,47 @@ class DeliveryService:
             limit=limit,
         )
 
+    async def list_for_admin(
+        self,
+        *,
+        query: str | None,
+        shipment_status: str | None,
+        offset: int,
+        limit: int,
+    ) -> ShipmentPage:
+        statement = self._shipment_query()
+        filters = []
+        if shipment_status:
+            filters.append(Shipment.status == shipment_status)
+        if query:
+            pattern = f"%{query.strip()}%"
+            filters.append(
+                or_(
+                    Shipment.order_number.ilike(pattern),
+                    Shipment.tracking_number.ilike(pattern),
+                    cast(Shipment.user_id, String).ilike(pattern),
+                )
+            )
+        if filters:
+            statement = statement.where(*filters)
+        count_statement = select(Shipment.id)
+        if filters:
+            count_statement = count_statement.where(*filters)
+        total = await self._session.scalar(
+            select(func.count()).select_from(count_statement.subquery())
+        )
+        shipments = await self._session.scalars(
+            statement.order_by(Shipment.created_at.desc())
+            .offset(offset)
+            .limit(limit)
+        )
+        return ShipmentPage(
+            items=[self._to_response(shipment) for shipment in shipments.all()],
+            total=total or 0,
+            offset=offset,
+            limit=limit,
+        )
+
     async def get_for_user(
         self,
         user_id: uuid.UUID,
@@ -193,6 +235,7 @@ class DeliveryService:
         self,
         shipment_id: uuid.UUID,
         request: ShipmentStatusUpdate,
+        actor_user_id: uuid.UUID | None = None,
     ) -> ShipmentResponse:
         shipment = await self._session.scalar(
             self._shipment_query(lock=True).where(Shipment.id == shipment_id)
@@ -201,6 +244,7 @@ class DeliveryService:
             raise _shipment_not_found()
         if request.status == shipment.status:
             return self._to_response(shipment)
+        previous_status = shipment.status
         allowed = STATUS_TRANSITIONS[shipment.status]
         if request.status not in allowed:
             raise HTTPException(
@@ -225,6 +269,16 @@ class DeliveryService:
             "shipment.status_changed.v1",
             note=request.note or f"Shipment status updated to {request.status}.",
         )
+        if actor_user_id is not None:
+            self._session.add(
+                AdminAuditLog(
+                    actor_id=actor_user_id,
+                    action="shipment.status_updated",
+                    entity_type="shipment",
+                    entity_id=shipment.id,
+                    details={"from": previous_status, "to": request.status},
+                )
+            )
         await self._session.flush()
         return self._to_response(shipment)
 

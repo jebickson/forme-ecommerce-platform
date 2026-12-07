@@ -41,7 +41,7 @@ export function RegisterForm() {
   }
 
   return (
-    <form className="space-y-4" noValidate onSubmit={handleSubmit(onSubmit)}>
+    <form method="post" className="space-y-4" noValidate onSubmit={handleSubmit(onSubmit)}>
       <div className="grid gap-4 sm:grid-cols-2">
         <div>
           <label className="form-label" htmlFor="first_name">First name</label>

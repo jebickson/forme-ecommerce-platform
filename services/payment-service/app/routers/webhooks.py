@@ -5,11 +5,13 @@ from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Request, status
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import settings
 from app.database import get_db
 from app.gateway import verify_webhook_signature
+from app.managed_refunds import process_refund_webhook
 from app.models import WebhookEvent
 from app.routers.payments import PaymentServiceDep
 
@@ -68,10 +70,20 @@ async def razorpay_webhook(
     if webhook is None:
         webhook = WebhookEvent(event_id=event_id, event_type=event_type)
         session.add(webhook)
-        await session.commit()
+        try:
+            await session.commit()
+        except IntegrityError:
+            await session.rollback()
+            webhook = await session.scalar(
+                select(WebhookEvent).where(WebhookEvent.event_id == event_id)
+            )
+            if webhook is None:
+                raise
+            if webhook.processed_at is not None:
+                return {"status": "duplicate"}
 
     if event_type in {"payment.captured", "payment.failed"}:
-        payment_entity = _payment_entity(payload)
+        payment_entity = _entity(payload, "payment")
         if payment_entity is None:
             raise HTTPException(status_code=400, detail="Webhook payment data is missing.")
         gateway_order_id = payment_entity.get("order_id")
@@ -87,17 +99,24 @@ async def razorpay_webhook(
             event_type,
         )
 
+    if event_type in {"refund.created", "refund.processed", "refund.failed"}:
+        refund = _entity(payload, "refund")
+        refund_id = refund.get("id") if refund else None
+        if not isinstance(refund_id, str) or len(refund_id) > 64:
+            raise HTTPException(status_code=400, detail="Webhook refund data is invalid.")
+        await process_refund_webhook(session, request.app.state.razorpay_gateway, refund_id)
+
     webhook.processed_at = datetime.now(UTC)
     await session.commit()
     return {"status": "processed"}
 
 
-def _payment_entity(payload: dict[str, Any]) -> dict[str, Any] | None:
+def _entity(payload: dict[str, Any], resource: str) -> dict[str, Any] | None:
     data = payload.get("payload")
     if not isinstance(data, dict):
         return None
-    payment = data.get("payment")
-    if not isinstance(payment, dict):
+    item = data.get(resource)
+    if not isinstance(item, dict):
         return None
-    entity = payment.get("entity")
+    entity = item.get("entity")
     return entity if isinstance(entity, dict) else None

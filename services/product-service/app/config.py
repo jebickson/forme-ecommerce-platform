@@ -1,7 +1,7 @@
 from functools import lru_cache
 from pathlib import Path
 
-from pydantic import Field
+from pydantic import Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 ROOT_ENV_FILE = next(
@@ -17,6 +17,15 @@ ROOT_ENV_FILE = next(
 class Settings(BaseSettings):
     app_name: str = "product-service"
     debug: bool = False
+    user_service_url: str = "http://localhost:8001"
+    order_service_url: str = "http://localhost:8004"
+    redis_url: str = "redis://localhost:6379/2"
+    rabbitmq_host: str = "localhost"
+    rabbitmq_port: int = 5672
+    rabbitmq_user: str = "forme"
+    rabbitmq_password: SecretStr = SecretStr("guest")
+    domain_event_exchange: str = "forme.events"
+    outbox_publish_interval_seconds: float = 2
     database_url: str = (
         "postgresql+asyncpg://postgres:postgres@localhost:5433/products_db"
     )

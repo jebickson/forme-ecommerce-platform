@@ -12,6 +12,8 @@ from app.models import (  # noqa: F401
     OrderOutboxEvent,
     OrderStatusEvent,
     ShippingAddress,
+    Invoice,
+    CreditNote,
 )
 
 config = context.config

@@ -9,3 +9,4 @@ python-jose[cryptography]>=3.3,<4
 resend>=2,<3
 sqlalchemy[asyncio]>=2.0,<3
 uvicorn>=0.30,<1
+

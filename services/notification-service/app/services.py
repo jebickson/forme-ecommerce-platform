@@ -1,15 +1,25 @@
+import logging
 import uuid
+import base64
 from datetime import UTC, datetime
 from decimal import Decimal
 from hashlib import sha256
+from typing import Any
 
 from fastapi import HTTPException, status
 from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import settings
-from app.email import EmailContent, EmailSender, ResendEmailSender, build_email_content
+from app.email import (
+    BrevoEmailSender,
+    EmailContent,
+    EmailSender,
+    ResendEmailSender,
+    build_email_content,
+)
 from app.models import EmailDelivery, Notification
+import httpx
 from app.schemas import (
     DomainEvent,
     NotificationPage,
@@ -17,6 +27,17 @@ from app.schemas import (
     ReadAllResponse,
     UserContact,
 )
+
+logger = logging.getLogger(__name__)
+DISABLED_EMAIL_REASONS = {
+    "brevo_api_key_missing",
+    "brevo_disabled",
+    "brevo_not_selected",
+    "brevo_sender_missing",
+    "resend_api_key_missing",
+    "resend_disabled",
+    "resend_not_selected",
+}
 
 
 class NotificationService:
@@ -29,9 +50,27 @@ class NotificationService:
         contact: UserContact | None,
         email_sender: EmailSender,
         resend_sender: ResendEmailSender,
+        brevo_sender: BrevoEmailSender,
     ) -> None:
         title, message, subject, cta = _content_for(event)
         data = _safe_event_data(event)
+        attachments: list[dict[str, str]] = []
+        if event.event_type in {"invoice.generated.v1", "credit-note.generated.v1"}:
+            document_id = event.invoice_id if event.invoice_id else event.credit_note_id
+            if document_id is None:
+                raise ValueError("Invoice email event has no document reference.")
+            document_path = ("invoices" if event.invoice_id else "credit-notes")
+            async with httpx.AsyncClient(timeout=10) as client:
+                response = await client.get(
+                    f"{settings.order_service_url.rstrip('/')}/internal/{document_path}/{document_id}/pdf",
+                    headers={"X-Invoice-Service-Token": settings.invoice_service_token.get_secret_value()},
+                )
+            response.raise_for_status()
+            attachments.append({
+                "filename": f"{event.invoice_number or 'invoice'}.pdf",
+                "content_type": "application/pdf",
+                "content": base64.b64encode(response.content).decode("ascii"),
+            })
         async with self._session.begin():
             row = await self._session.scalar(
                 select(Notification)
@@ -62,7 +101,7 @@ class NotificationService:
             first_name = event.first_name or (contact.first_name if contact else "")
             personalized_message = message.format(first_name=first_name or "there")
             row.message = personalized_message
-            if recipient is None:
+            if recipient is None or event.event_type == "review.responded.v1":
                 return
 
             content = build_email_content(
@@ -70,6 +109,7 @@ class NotificationService:
                 personalized_message,
                 cta,
                 data,
+                cta_label="View your review" if event.event_type == "review.approved.v1" else "View your order",
             )
             recipient_key = sha256(recipient.strip().casefold().encode()).hexdigest()
             smtp_status = "pending" if email_sender.enabled else "disabled"
@@ -85,34 +125,40 @@ class NotificationService:
                     channel="smtp",
                     status=smtp_status,
                     error_details=None if email_sender.enabled else "smtp_disabled",
-                    payload=_email_payload(content),
+                    payload=_email_payload(content, attachments),
                 )
             )
 
-            suppression_reason = resend_sender.suppression_reason(recipient)
-            if suppression_reason is None:
-                resend_status = "pending"
-            elif suppression_reason in {
-                "resend_disabled",
-                "resend_api_key_missing",
-            }:
-                resend_status = "disabled"
-            else:
-                resend_status = "suppressed"
-            self._session.add(
-                EmailDelivery(
-                    id=uuid.uuid4(),
-                    notification_id=row.id,
-                    event_id=event.event_id,
-                    user_id=event.user_id,
-                    recipient_email=recipient,
-                    recipient_key=recipient_key,
-                    channel="resend",
-                    status=resend_status,
-                    error_details=suppression_reason,
-                    payload=_email_payload(content),
+            for channel, suppression_reason in (
+                ("resend", resend_sender.suppression_reason(recipient)),
+                ("brevo", brevo_sender.suppression_reason(recipient)),
+            ):
+                delivery_status = _provider_delivery_status(suppression_reason)
+                if delivery_status == "suppressed":
+                    logger.warning(
+                        "%s delivery suppressed by sender policy: %s.",
+                        channel.title(),
+                        suppression_reason,
+                        extra={
+                            "event_id": str(event.event_id),
+                            "channel": channel,
+                            "reason": suppression_reason,
+                        },
+                    )
+                self._session.add(
+                    EmailDelivery(
+                        id=uuid.uuid4(),
+                        notification_id=row.id,
+                        event_id=event.event_id,
+                        user_id=event.user_id,
+                        recipient_email=recipient,
+                        recipient_key=recipient_key,
+                        channel=channel,
+                        status=delivery_status,
+                        error_details=suppression_reason,
+                        payload=_email_payload(content, attachments),
+                    )
                 )
-            )
 
     async def list_for_user(
         self,
@@ -189,14 +235,19 @@ class NotificationService:
 
 def _content_for(event: DomainEvent) -> tuple[str, str, str, str]:
     order_url = f"{settings.public_frontend_url.rstrip('/')}/orders/{event.order_id}"
+    if event.event_type in {"review.approved.v1", "review.responded.v1"}:
+        title = ("Your review was published" if event.event_type == "review.approved.v1"
+                 else "JebicksonShop responded to your review")
+        url = f"{settings.public_frontend_url.rstrip('/')}/products/{event.product_id}#reviews"
+        return title, f"Hello {{first_name}}, {title[0].lower() + title[1:]}.", title, url
     if event.event_type == "account.registered.v1":
         return (
-            "Welcome to Forme",
+            "Welcome to JebicksonShop",
             (
                 "Hello {first_name}, your account is ready. "
                 "Discover pieces made for everyday living."
             ),
-            "Welcome to Forme",
+            "Welcome to JebicksonShop",
             f"{settings.public_frontend_url.rstrip('/')}/account",
         )
     if event.event_type == "order.confirmed.v1":
@@ -227,6 +278,21 @@ def _content_for(event: DomainEvent) -> tuple[str, str, str, str]:
             "Payment confirmed",
             order_url,
         )
+    if event.event_type == "invoice.generated.v1":
+        invoice_url = f"{settings.public_frontend_url.rstrip('/')}/account/orders"
+        return (
+            "Your JebicksonShop invoice is ready",
+            f"Hello {{first_name}}, invoice {event.invoice_number or ''} for {event.order_number or 'your order'} is attached.",
+            "Your invoice is ready",
+            invoice_url,
+        )
+    if event.event_type == "credit-note.generated.v1":
+        return (
+            "Your JebicksonShop credit note is ready",
+            f"Hello {{first_name}}, credit note {event.credit_note_number or ''} for {event.order_number or 'your order'} is attached.",
+            "Your refund credit note is ready",
+            order_url,
+        )
     if event.event_type == "payment.failed.v1":
         return (
             "Payment could not be completed",
@@ -249,27 +315,39 @@ def _content_for(event: DomainEvent) -> tuple[str, str, str, str]:
             order_url,
         )
 
+    after_sales = {
+        "return.requested.v1": ("Return requested", "We received your return request."),
+        "return.approved.v1": ("Return approved", "Your return request was approved."),
+        "return.rejected.v1": ("Return rejected", "Your return request was rejected."),
+        "refund.initiated.v1": ("Refund initiated", "JebicksonShop authorized your refund for processing."),
+        "refund.completed.v1": ("Refund completed", "Razorpay confirmed your refund."),
+        "refund.failed.v1": ("Refund failed", "Razorpay could not complete your refund. Please contact JebicksonShop."),
+    }
+    if event.event_type in after_sales:
+        title, message = after_sales[event.event_type]
+        return title, f"Hello {{first_name}}, {message} View your order for details.", title, order_url
+
     status_text = event.status or "updated"
     status_content = {
         "Shipped": (
             "Your order has shipped",
             "Your order is on its way",
-            "Hello {first_name}, your Forme order is on its way.",
+            "Hello {first_name}, your JebicksonShop order is on its way.",
         ),
         "Out for Delivery": (
             "Your order is out for delivery",
             "Your order is arriving today",
-            "Hello {first_name}, your Forme order is out for delivery.",
+            "Hello {first_name}, your JebicksonShop order is out for delivery.",
         ),
         "Delivered": (
             "Your order has been delivered",
             "Delivery complete",
-            "Hello {first_name}, your Forme order has been delivered.",
+            "Hello {first_name}, your JebicksonShop order has been delivered.",
         ),
         "Cancelled": (
             "Shipment cancelled",
             "Shipment update",
-            "Hello {first_name}, the shipment for your Forme order was cancelled.",
+            "Hello {first_name}, the shipment for your JebicksonShop order was cancelled.",
         ),
     }
     title, subject, body = status_content.get(
@@ -285,8 +363,11 @@ def _content_for(event: DomainEvent) -> tuple[str, str, str, str]:
 
 def _safe_event_data(event: DomainEvent) -> dict[str, object]:
     keys = (
+        "product_id",
         "order_id",
         "order_number",
+        "invoice_number",
+        "credit_note_number",
         "payment_id",
         "shipment_id",
         "tracking_number",
@@ -303,6 +384,9 @@ def _safe_event_data(event: DomainEvent) -> dict[str, object]:
     if event.subtotal is not None:
         data["subtotal"] = str(Decimal(event.subtotal))
         data["currency"] = event.currency or "INR"
+    if event.coupon_code and event.discount_amount:
+        data["coupon_code"] = event.coupon_code
+        data["discount_amount"] = str(event.discount_amount)
     if event.amount_paise is not None:
         data["amount_paise"] = event.amount_paise
         data["currency"] = event.currency or "INR"
@@ -317,12 +401,23 @@ def _safe_event_data(event: DomainEvent) -> dict[str, object]:
     return data
 
 
-def _email_payload(content: EmailContent) -> dict[str, str]:
-    return {
+def _email_payload(content: EmailContent, attachments: list[dict[str, str]] | None = None) -> dict[str, Any]:
+    payload: dict[str, Any] = {
         "subject": content.subject,
         "html_body": content.html_body,
         "text_body": content.text_body,
     }
+    if attachments:
+        payload["attachments"] = attachments
+    return payload
+
+
+def _provider_delivery_status(reason: str | None) -> str:
+    if reason is None:
+        return "pending"
+    if reason in DISABLED_EMAIL_REASONS:
+        return "disabled"
+    return "suppressed"
 
 
 def _notification_not_found() -> HTTPException:

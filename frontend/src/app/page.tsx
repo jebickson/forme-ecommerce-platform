@@ -5,6 +5,7 @@ import { ArrowDownRight, ArrowRight, ArrowUpRight, Sparkles } from "lucide-react
 import { CategoryCards } from "@/components/category-cards";
 import { ProductGrid } from "@/components/product-grid";
 import { SectionHeading } from "@/components/section-heading";
+import { RecommendationShelf } from "@/components/recommendation-shelf";
 import { Button } from "@/components/ui/button";
 
 export default function HomePage() {
@@ -148,7 +149,10 @@ export default function HomePage() {
         </div>
       </section>
 
-      <section className="page-container py-16 sm:py-20" id="story">
+      <RecommendationShelf mode="home" description="A small edit shaped by what you browse, save and have enjoyed before." />
+      <RecommendationShelf mode="recently-viewed" />
+
+      <section className="page-container py-16 sm:py-20" id="story" aria-label="About JebicksonShop">
         <div className="grid gap-8 rounded-[30px] bg-primary px-6 py-10 text-primary-foreground sm:px-10 sm:py-14 lg:grid-cols-[1fr_auto] lg:items-end lg:px-14">
           <div className="max-w-2xl">
             <p className="mb-4 text-xs font-semibold uppercase tracking-[0.18em] text-primary-foreground/70">

@@ -19,9 +19,17 @@ import {
 import type { NotificationPage as NotificationPageData } from "@/lib/types";
 
 const eventLabels: Record<string, string> = {
+  "review.approved.v1": "Review",
+  "review.responded.v1": "Review",
   "account.registered.v1": "Account",
   "order.confirmed.v1": "Order",
   "order.cancelled.v1": "Order",
+  "return.requested.v1": "Return",
+  "return.approved.v1": "Return",
+  "return.rejected.v1": "Return",
+  "refund.initiated.v1": "Refund",
+  "refund.completed.v1": "Refund",
+  "refund.failed.v1": "Refund",
   "payment.completed.v1": "Payment",
   "payment.failed.v1": "Payment",
   "shipment.created.v1": "Shipping",
@@ -169,15 +177,16 @@ export function NotificationsPage() {
 
       {notifications.length === 0 ? (
         <EmptyState
-          description="We’ll let you know when there’s something new about your Forme account."
+          description="We’ll let you know when there’s something new about your JebicksonShop account."
           title="You’re all caught up"
         />
       ) : (
         <div className="grid gap-3">
           {notifications.map((notification) => {
             const orderId = notification.data.order_id;
-            const orderHref =
-              typeof orderId === "string" ? `/orders/${encodeURIComponent(orderId)}` : null;
+            const productId = notification.data.product_id;
+            const productHref = typeof productId === "string" ? `/products/${encodeURIComponent(productId)}#reviews` : null;
+            const destination = productHref ?? (typeof orderId === "string" ? `/orders/${encodeURIComponent(orderId)}` : null);
             return (
               <article
                 className={`rounded-[22px] border p-5 transition sm:p-6 ${
@@ -206,18 +215,18 @@ export function NotificationsPage() {
                       {displayDate(notification.created_at)}
                     </p>
                     <div className="mt-4 flex flex-wrap gap-2">
-                      {orderHref && (
+                      {destination && (
                         <Button
                           className="h-9 rounded-full"
                           nativeButton={false}
                           onClick={() => {
                             if (!notification.read_at) markRead.mutate(notification.id);
                           }}
-                          render={<Link href={orderHref} />}
+                          render={<Link href={destination} />}
                           size="sm"
                           variant="outline"
                         >
-                          View order <ArrowRight className="size-3.5" />
+                          {productHref ? "View reviews" : "View order"} <ArrowRight className="size-3.5" />
                         </Button>
                       )}
                       {!notification.read_at && (

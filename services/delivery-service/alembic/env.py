@@ -2,16 +2,16 @@ import asyncio
 from logging.config import fileConfig
 
 from alembic import context
-from sqlalchemy.ext.asyncio import create_async_engine
-
 from app.config import settings
 from app.database import Base
 from app.models import (  # noqa: F401
+    AdminAuditLog,
     DeliveryOutboxEvent,
     ProcessedPaymentEvent,
     Shipment,
     ShipmentStatusEvent,
 )
+from sqlalchemy.ext.asyncio import create_async_engine
 
 config = context.config
 

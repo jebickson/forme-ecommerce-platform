@@ -5,14 +5,24 @@ from decimal import Decimal
 from typing import Annotated, Literal
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 EventType = Literal[
+    "review.approved.v1",
+    "review.responded.v1",
     "account.registered.v1",
     "order.confirmed.v1",
     "order.cancelled.v1",
+    "return.requested.v1",
+    "return.approved.v1",
+    "return.rejected.v1",
+    "refund.initiated.v1",
+    "refund.completed.v1",
+    "refund.failed.v1",
     "payment.completed.v1",
     "payment.failed.v1",
+    "invoice.generated.v1",
+    "credit-note.generated.v1",
     "shipment.created.v1",
     "shipment.status_changed.v1",
 ]
@@ -29,7 +39,14 @@ class DomainEvent(BaseModel):
     first_name: str | None = None
     last_name: str | None = None
     order_id: UUID | None = None
+    coupon_code: Annotated[str, Field(max_length=32)] | None = None
+    discount_amount: Decimal | None = Field(default=None, ge=0, max_digits=12, decimal_places=2)
+    product_id: UUID | None = None
     order_number: str | None = None
+    invoice_id: UUID | None = None
+    invoice_number: str | None = None
+    credit_note_id: UUID | None = None
+    credit_note_number: str | None = None
     currency: Literal["INR"] | None = None
     subtotal: Annotated[str, Field(pattern=r"^\d{1,10}(\.\d{1,2})?$")] | None = None
     items: list[OrderItemSnapshot] = Field(default_factory=list)
@@ -69,6 +86,11 @@ class NotificationResponse(BaseModel):
 
     model_config = ConfigDict(from_attributes=True)
 
+    @field_validator("title", "message", mode="before")
+    @classmethod
+    def display_current_brand(cls, value):
+        return value.replace("Forme", "JebicksonShop") if isinstance(value, str) else value
+
 
 class NotificationPage(BaseModel):
     items: list[NotificationResponse]
@@ -84,3 +106,26 @@ class UnreadCountResponse(BaseModel):
 
 class ReadAllResponse(BaseModel):
     updated_count: int
+
+
+class AdminEmailDeliveryResponse(BaseModel):
+    id: UUID
+    event_id: UUID
+    user_id: UUID
+    notification_id: UUID
+    event_type: str
+    title: str
+    channel: str
+    status: str
+    retry_count: int
+    provider_message_id: str | None
+    error_details: str | None
+    created_at: datetime
+    sent_at: datetime | None
+
+
+class AdminEmailDeliveryPage(BaseModel):
+    items: list[AdminEmailDeliveryResponse]
+    total: int
+    offset: int
+    limit: int

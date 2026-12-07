@@ -17,13 +17,19 @@ ROOT_ENV_FILE = next(
 class Settings(BaseSettings):
     app_name: str = "order-service"
     debug: bool = False
+    user_service_url: str = "http://localhost:8001"
     database_url: str = (
         "postgresql+asyncpg://postgres:postgres@localhost:5434/orders_db"
     )
     secret_key: str = Field(min_length=16)
     algorithm: str = "HS256"
+    admin_user_ids: str = ""
+    order_refund_token: str = ""
     product_service_url: str = "http://localhost:8002"
     cart_service_url: str = "http://localhost:8003"
+    payment_service_url: str = "http://localhost:8005"
+    delivery_service_url: str = "http://localhost:8006"
+    order_delivery_token: str = ""
     internal_service_token: str = Field(
         default="local-dev-internal-token",
         min_length=16,
@@ -33,6 +39,7 @@ class Settings(BaseSettings):
         min_length=16,
     )
     reservation_ttl_seconds: int = Field(default=900, ge=60, le=3600)
+    return_window_days: int = Field(default=30, ge=1, le=365)
     reconcile_interval_seconds: int = Field(default=20, ge=5, le=300)
     request_connect_timeout: float = Field(default=1.5, gt=0, le=10)
     request_read_timeout: float = Field(default=5, gt=0, le=30)
@@ -42,6 +49,13 @@ class Settings(BaseSettings):
     rabbitmq_password: str = "forme-local-dev-password"
     domain_event_exchange: str = "forme.events"
     outbox_publish_interval_seconds: float = Field(default=2, gt=0, le=60)
+    invoice_storage_path: str = "/var/lib/jebicksonshop/invoices"
+    invoice_business_name: str = "JebicksonShop"
+    invoice_business_address: str = ""
+    invoice_business_email: str = ""
+    invoice_business_phone: str = ""
+    invoice_gst_number: str = ""
+    invoice_service_token: str = Field(default="local-dev-invoice-service-token", min_length=16)
 
     model_config = SettingsConfigDict(
         env_file=ROOT_ENV_FILE,

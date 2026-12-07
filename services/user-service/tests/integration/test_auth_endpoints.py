@@ -205,6 +205,8 @@ class TestGetUserEndpoint:
             "password": "SecurePass1",
         })
         token = login.json()["access_token"]
+        anonymous = await client.get(f"/users/{user_id}")
+        assert anonymous.status_code == 401
         response = await client.get(
             f"/users/{user_id}",
             headers={"Authorization": f"Bearer {token}"},

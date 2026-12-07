@@ -2,10 +2,11 @@ import uuid
 from typing import ClassVar
 
 import aio_pika
+
 from app.clients import UserContactClient
 from app.config import settings
 from app.consumer import NotificationEventConsumer
-from app.email import EmailSender, ResendEmailSender
+from app.email import BrevoEmailSender, EmailSender, ResendEmailSender
 
 
 class FakeDefaultExchange:
@@ -44,6 +45,7 @@ async def test_failure_is_delayed_and_retry_count_is_preserved() -> None:
         contacts,
         EmailSender(),
         ResendEmailSender(),
+        BrevoEmailSender(),
     )
     channel = FakeChannel()
     consumer._channel = channel

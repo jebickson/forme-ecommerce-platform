@@ -45,8 +45,11 @@ export function AdminProducts({ admin }: { admin: AdminIdentity }) {
     defaultValues: {
       name: "",
       description: "",
+      tags: "",
+      attributes: "{}",
       sku: "",
       price: 0,
+      compare_at_price: null,
       stock_quantity: 0,
       category_id: "",
       image_url: "",
@@ -58,11 +61,21 @@ export function AdminProducts({ admin }: { admin: AdminIdentity }) {
       const payload = {
         name: values.name,
         description: values.description.trim() || null,
+        tags: values.tags.split(",").map((tag) => tag.trim()).filter(Boolean),
+        attributes: JSON.parse(values.attributes) as Record<string, string>,
         sku: values.sku,
         price: values.price,
-        stock_quantity: values.stock_quantity,
+        compare_at_price: values.compare_at_price,
+        ...(!editing || values.stock_quantity !== editing.stock_quantity
+          ? {
+              stock_quantity: values.stock_quantity,
+              expected_stock_quantity: editing?.stock_quantity,
+            }
+          : {}),
         category_id: values.category_id || null,
-        image_urls: values.image_url.trim() ? [values.image_url.trim()] : [],
+        ...(editing && values.image_url.trim() === (editing.image_urls[0] ?? "")
+          ? {}
+          : { image_urls: values.image_url.trim() ? [values.image_url.trim()] : [] }),
       };
       return apiFetch<Product>(
         editing ? `/api/admin/products/${editing.id}` : "/api/admin/products",
@@ -100,8 +113,11 @@ export function AdminProducts({ admin }: { admin: AdminIdentity }) {
     form.reset({
       name: product.name,
       description: product.description ?? "",
+      tags: (product.tags ?? []).join(", "),
+      attributes: JSON.stringify(product.attributes ?? {}, null, 2),
       sku: product.sku,
       price: Number(product.price),
+      compare_at_price: product.compare_at_price ? Number(product.compare_at_price) : null,
       stock_quantity: product.stock_quantity,
       category_id: product.category_id ?? "",
       image_url: product.image_urls[0] ?? "",
@@ -124,6 +140,12 @@ export function AdminProducts({ admin }: { admin: AdminIdentity }) {
         eyebrow="Store administration"
         title="Product management"
       />
+      <Link
+        className="mb-5 inline-flex items-center gap-2 rounded-full border border-border px-4 py-2 text-sm font-medium transition hover:bg-muted"
+        href="/admin/categories"
+      >
+        Manage categories
+      </Link>
 
       <div className="grid gap-7 xl:grid-cols-[minmax(320px,0.78fr)_1.22fr] xl:items-start">
         <section className="rounded-[24px] border border-border bg-card p-5 sm:p-6">
@@ -178,6 +200,17 @@ export function AdminProducts({ admin }: { admin: AdminIdentity }) {
                 <p className="field-error">{form.formState.errors.description.message}</p>
               )}
             </div>
+            <div>
+              <label className="form-label" htmlFor="tags">Search tags</label>
+              <Input className="h-11 rounded-xl bg-background" id="tags" placeholder="ceramic, handmade, dining" {...form.register("tags")} />
+              <p className="mt-1 text-[11px] text-muted-foreground">Separate tags with commas. Used by the similarity model.</p>
+              {form.formState.errors.tags && <p className="field-error">{form.formState.errors.tags.message}</p>}
+            </div>
+            <div>
+              <label className="form-label" htmlFor="attributes">Product attributes (JSON)</label>
+              <Textarea className="min-h-20 resize-y rounded-xl bg-background font-mono text-xs" id="attributes" placeholder={'{"material":"oak","color":"natural"}'} {...form.register("attributes")} />
+              {form.formState.errors.attributes && <p className="field-error">{form.formState.errors.attributes.message}</p>}
+            </div>
             <div className="grid grid-cols-2 gap-3">
               <div>
                 <label className="form-label" htmlFor="price">Price (INR)</label>
@@ -193,6 +226,19 @@ export function AdminProducts({ admin }: { admin: AdminIdentity }) {
                 {form.formState.errors.price && (
                   <p className="field-error">{form.formState.errors.price.message}</p>
                 )}
+              </div>
+              <div>
+                <label className="form-label" htmlFor="compare_at_price">Original price (optional)</label>
+                <Input
+                  className="h-11 rounded-xl bg-background"
+                  id="compare_at_price"
+                  min="0"
+                  placeholder="Leave blank when not discounted"
+                  step="0.01"
+                  type="number"
+                  {...form.register("compare_at_price", { setValueAs: (value) => value === "" ? null : Number(value) })}
+                />
+                {form.formState.errors.compare_at_price && <p className="field-error">Original price must be at least the current price.</p>}
               </div>
               <div>
                 <label className="form-label" htmlFor="stock_quantity">Stock</label>
@@ -376,8 +422,11 @@ export function AdminProducts({ admin }: { admin: AdminIdentity }) {
 const emptyForm: ProductFormValues = {
   name: "",
   description: "",
+  tags: "",
+  attributes: "{}",
   sku: "",
   price: 0,
+  compare_at_price: null,
   stock_quantity: 0,
   category_id: "",
   image_url: "",

@@ -11,7 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.consumer import PaymentEventConsumer
 from app.database import engine, get_db
 from app.outbox import DeliveryOutboxPublisher
-from app.routers import admin_router, shipments_router
+from app.routers import admin_router, internal_router, shipments_router
 
 logger = logging.getLogger(__name__)
 
@@ -49,6 +49,7 @@ app = FastAPI(
 )
 app.include_router(shipments_router)
 app.include_router(admin_router)
+app.include_router(internal_router)
 
 
 @app.get("/health", tags=["Health"])

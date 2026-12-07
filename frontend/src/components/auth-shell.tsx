@@ -18,7 +18,7 @@ export function AuthShell({
     <div className="page-container grid min-h-[72vh] items-center gap-10 py-12 lg:grid-cols-[0.8fr_1.2fr] lg:py-16">
       <div className="hidden max-w-md lg:block">
         <Link className="font-heading text-4xl font-semibold tracking-[-0.08em]" href="/">
-          forme<span className="text-primary">.</span>
+          jebicksonshop<span className="text-primary">.</span>
         </Link>
         <p className="eyebrow mb-4 mt-12">{eyebrow}</p>
         <p className="font-heading text-4xl leading-[1.1] tracking-[-0.045em]">
@@ -35,7 +35,7 @@ export function AuthShell({
       <div className="mx-auto w-full max-w-[470px] rounded-[28px] border border-border bg-card p-6 shadow-[0_20px_70px_-45px_rgba(47,58,43,.32)] sm:p-9">
         <div className="mb-7 lg:hidden">
           <Link className="font-heading text-3xl font-semibold tracking-[-0.08em]" href="/">
-            forme<span className="text-primary">.</span>
+            jebicksonshop<span className="text-primary">.</span>
           </Link>
         </div>
         <p className="eyebrow mb-3">{eyebrow}</p>

@@ -1,15 +1,15 @@
+from datetime import date
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Header, Request, status
+from fastapi import APIRouter, Depends, Header, Query, Request, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.clients import OrderClient
 from app.config import settings
 from app.database import get_db
-from app.dependencies import AccessToken, UserId
-from app.gateway import RazorpayGateway
+from app.dependencies import AccessToken, AdminUserId, UserId
 from app.schemas import (
+    AdminPaymentPage,
     PaymentCheckoutResponse,
     PaymentFailureRequest,
     PaymentPage,
@@ -20,7 +20,7 @@ from app.schemas import (
 from app.services import PaymentService
 
 router = APIRouter(prefix="/payments", tags=["Payments"])
-
+admin_router = APIRouter(prefix="/admin/payments", tags=["Payment Administration"])
 
 def get_payment_service(
     request: Request,
@@ -35,6 +35,48 @@ def get_payment_service(
 
 
 PaymentServiceDep = Annotated[PaymentService, Depends(get_payment_service)]
+
+
+@admin_router.get("", response_model=AdminPaymentPage)
+async def list_all_payments(
+    service: PaymentServiceDep,
+    _admin: AdminUserId,
+    q: str | None = Query(default=None, min_length=1, max_length=200),
+    payment_status: str | None = Query(
+        default=None,
+        alias="status",
+        max_length=32,
+    ),
+    offset: int = Query(default=0, ge=0),
+    limit: int = Query(default=20, ge=1, le=100),
+) -> dict[str, object]:
+    return await service.admin_history(
+        query=q,
+        payment_status=payment_status,
+        offset=offset,
+        limit=limit,
+    )
+
+
+@admin_router.get("/metrics")
+async def payment_metrics(
+    service: PaymentServiceDep,
+    _admin: AdminUserId,
+) -> dict[str, object]:
+    return await service.admin_metrics()
+
+
+@admin_router.get("/analytics")
+async def payment_analytics(
+    service: PaymentServiceDep,
+    _admin: AdminUserId,
+    start_date: date = Query(...),
+    end_date: date = Query(...),
+) -> dict[str, object]:
+    if end_date < start_date or (end_date - start_date).days > 365:
+        from fastapi import HTTPException
+        raise HTTPException(status_code=422, detail="Date range must be valid and no longer than 366 days.")
+    return await service.admin_analytics(start_date, end_date)
 
 
 @router.post(

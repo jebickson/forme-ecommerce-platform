@@ -7,6 +7,7 @@ Revises: 1a2b3c4d5e6f
 from collections.abc import Sequence
 
 import sqlalchemy as sa
+
 from alembic import op
 
 revision: str = "2b3c4d5e6f70"

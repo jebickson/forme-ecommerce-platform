@@ -1,7 +1,8 @@
 import uuid
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime, time, timedelta
+from zoneinfo import ZoneInfo
 
-from sqlalchemy import select
+from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models import User, UserOutboxEvent
@@ -52,6 +53,52 @@ class UserRepository:
             select(User).where(User.email == email)
         )
         return result.scalar_one_or_none()
+
+    async def list_users(
+        self,
+        *,
+        query: str | None,
+        offset: int,
+        limit: int,
+    ) -> tuple[list[User], int]:
+        statement = select(User)
+        filters = []
+        if query:
+            pattern = f"%{query.strip()}%"
+            filters.append(
+                or_(
+                    User.email.ilike(pattern),
+                    User.first_name.ilike(pattern),
+                    User.last_name.ilike(pattern),
+                )
+            )
+        if filters:
+            statement = statement.where(*filters)
+        total = await self.session.scalar(
+            select(func.count()).select_from(statement.subquery())
+        )
+        users = await self.session.scalars(
+            statement.order_by(User.created_at.desc()).offset(offset).limit(limit)
+        )
+        return list(users.all()), total or 0
+
+    async def count_users(self) -> int:
+        return (
+            await self.session.scalar(select(func.count()).select_from(User)) or 0
+        )
+
+    async def registration_analytics(self, start_date: date, end_date: date) -> dict[str, int]:
+        timezone = ZoneInfo("Asia/Kolkata")
+        start = datetime.combine(start_date, time.min, timezone).astimezone(UTC)
+        end = datetime.combine(end_date + timedelta(days=1), time.min, timezone).astimezone(UTC)
+        length = (end_date - start_date).days + 1
+        previous_start = (datetime.combine(start_date, time.min, timezone) - timedelta(days=length)).astimezone(UTC)
+        current_count = await self.session.scalar(select(func.count(User.id)).where(User.created_at >= start, User.created_at < end))
+        previous_count = await self.session.scalar(select(func.count(User.id)).where(User.created_at >= previous_start, User.created_at < start))
+        total = await self.session.scalar(select(func.count(User.id)).where(User.created_at < end))
+        previous_total = await self.session.scalar(select(func.count(User.id)).where(User.created_at < start))
+        return {"total_customers": int(total or 0), "previous_total_customers": int(previous_total or 0),
+                "new_customers": int(current_count or 0), "previous_new_customers": int(previous_count or 0)}
 
     async def update(self, user: User, data: UserUpdate) -> User:
         update_data = data.model_dump(exclude_none=True)
