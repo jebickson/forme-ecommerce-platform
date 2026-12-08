@@ -98,6 +98,22 @@ services:
       timeout: 5s
       retries: 5
 
+  postgres-support:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: support_db
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
+    ports:
+      - "5438:5432"
+    volumes:
+      - postgres_support_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
   # ─── Redis ───────────────────────────────────────────────
 
   redis:
@@ -164,6 +180,7 @@ services:
       REDIS_URL: redis://redis:6379
       SECRET_KEY: ${SECRET_KEY:-local-dev-secret-key}
       ADMIN_USER_IDS: ${ADMIN_USER_IDS:-}
+      SUPPORT_AGENT_USER_IDS: ${SUPPORT_AGENT_USER_IDS:-}
       USER_SERVICE_TOKEN: ${USER_SERVICE_TOKEN:-local-dev-user-service-token}
       RABBITMQ_HOST: rabbitmq
       RABBITMQ_PORT: 5672
@@ -435,6 +452,49 @@ services:
       retries: 3
       start_period: 15s
 
+  support-service:
+    build:
+      context: ./services/support-service
+      dockerfile: Dockerfile
+    ports:
+      - "8008:8008"
+    environment:
+      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres}@postgres-support:5432/support_db
+      SECRET_KEY: ${SECRET_KEY:-local-dev-secret-key}
+      ALGORITHM: ${ALGORITHM:-HS256}
+      ADMIN_USER_IDS: ${ADMIN_USER_IDS:-}
+      SUPPORT_AGENT_USER_IDS: ${SUPPORT_AGENT_USER_IDS:-}
+      USER_SERVICE_URL: http://user-service:8001
+      ORDER_SERVICE_URL: http://order-service:8004
+      INTERNAL_SERVICE_TOKEN: ${INTERNAL_SERVICE_TOKEN:-local-dev-internal-token}
+      REDIS_URL: redis://redis:6379/6
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_PORT: 5672
+      RABBITMQ_USER: ${RABBITMQ_APP_USER:-forme}
+      RABBITMQ_PASSWORD: ${RABBITMQ_APP_PASSWORD:-${RABBITMQ_PASSWORD:-guest}}
+      DOMAIN_EVENT_EXCHANGE: forme.events
+      ATTACHMENT_PATH: /var/lib/jebicksonshop/support
+      ALLOWED_ORIGINS: ${SUPPORT_ALLOWED_ORIGINS:-http://localhost:3000}
+    depends_on:
+      postgres-support:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+      user-service:
+        condition: service_healthy
+      order-service:
+        condition: service_healthy
+    volumes:
+      - support_attachments_data:/var/lib/jebicksonshop/support
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8008/health', timeout=3)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+
 volumes:
   postgres_users_data:
   postgres_products_data:
@@ -442,7 +502,9 @@ volumes:
   postgres_payments_data:
   postgres_delivery_data:
   postgres_notifications_data:
+  postgres_support_data:
   redis_data:
   rabbitmq_data:
   invoice_files_data:
+  support_attachments_data:
 

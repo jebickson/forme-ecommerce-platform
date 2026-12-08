@@ -14,6 +14,8 @@ export const deliveryServiceUrl =
   process.env.DELIVERY_SERVICE_URL ?? "http://localhost:8006";
 export const notificationServiceUrl =
   process.env.NOTIFICATION_SERVICE_URL ?? "http://localhost:8007";
+export const supportServiceUrl =
+  process.env.SUPPORT_SERVICE_URL ?? "http://localhost:8008";
 
 export async function fetchBackend(
   url: string,

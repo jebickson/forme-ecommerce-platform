@@ -2,10 +2,12 @@ import uuid
 from decimal import Decimal
 
 import pytest
+from httpx import AsyncClient
+from sqlalchemy import select
 
 from app.models import Category, Product, SearchEvent, SearchSynonym
 from app.review_models import Review
-from app.search import catalog_query, query_products
+from app.search import catalog_query, invalidate_search_suggestions, query_products
 
 
 @pytest.mark.asyncio
@@ -64,6 +66,85 @@ async def test_search_synonym_storage_and_actual_analytics_records(db_session):
     await db_session.flush()
     assert await db_session.scalar(__import__("sqlalchemy").select(SearchSynonym.id).where(SearchSynonym.term == "sofa"))
     assert await db_session.scalar(__import__("sqlalchemy").select(__import__("sqlalchemy").func.count()).select_from(SearchEvent)) == 3
+
+
+@pytest.mark.asyncio
+async def test_synonym_expansion_and_visibility_are_applied(db_session):
+    from app.search import synonym_terms
+
+    db_session.add(SearchSynonym(term="sofa", synonyms=["couch"]))
+    visible = Product(name="Lounge sofa", sku="SOFA-1", price=Decimal("500"), stock_quantity=2)
+    hidden = Product(name="Couch cover", sku="SOFA-2", price=Decimal("300"), stock_quantity=2, is_published=False)
+    db_session.add_all([visible, hidden])
+    await db_session.flush()
+    assert await synonym_terms(db_session, "new couch") == ["sofa", "couch"]
+    public, total, _ = await query_products(
+        db_session, query=None, category_id=None, subcategory_id=None, min_price=None,
+        max_price=None, min_rating=None, availability=None, discounted=None,
+        sort="newest", attributes={}, offset=0, limit=20,
+    )
+    assert total == 1
+    assert public[0].id == visible.id
+    admin_view, admin_total, _ = await query_products(
+        db_session, query=None, category_id=None, subcategory_id=None, min_price=None,
+        max_price=None, min_rating=None, availability=None, discounted=None,
+        sort="newest", attributes={}, offset=0, limit=20, include_unpublished=True,
+    )
+    assert admin_total == 2
+    assert {product.id for product in admin_view} == {visible.id, hidden.id}
+
+
+@pytest.mark.asyncio
+async def test_search_analytics_endpoint_requires_admin(client: AsyncClient, auth_headers):
+    anonymous = await client.get("/admin/search/analytics")
+    assert anonymous.status_code == 401
+    allowed = await client.get("/admin/search/analytics", headers=auth_headers)
+    assert allowed.status_code == 200
+    assert allowed.json()["period_days"] == 30
+
+
+@pytest.mark.asyncio
+async def test_search_synonym_and_promotion_admin_endpoints(client: AsyncClient, auth_headers, db_session):
+    empty = await client.get("/admin/search/synonyms", headers=auth_headers)
+    assert empty.status_code == 200 and empty.json() == []
+    saved = await client.put("/admin/search/synonyms", headers=auth_headers, json={"term": "sofa", "synonyms": ["couch"]})
+    assert saved.status_code == 200
+    assert saved.json() == {"term": "sofa", "synonyms": ["couch"]}
+    assert (await client.get("/admin/search/synonyms", headers=auth_headers)).json() == [{"term": "sofa", "synonyms": ["couch"]}]
+    assert (await client.delete("/admin/search/synonyms/sofa", headers=auth_headers)).status_code == 204
+
+    product = Product(name="Search promoted lamp", sku="SEARCH-PROMO", price=Decimal("100"), stock_quantity=1)
+    db_session.add(product)
+    await db_session.flush()
+    assert (await client.put(f"/admin/search/promotions/{product.id}", headers=auth_headers)).status_code == 204
+    listed = await client.get("/admin/search/promotions", headers=auth_headers)
+    assert listed.status_code == 200
+    assert listed.json()[0]["id"] == str(product.id)
+    assert (await client.delete(f"/admin/search/promotions/{product.id}", headers=auth_headers)).status_code == 204
+    assert (await client.get("/admin/search/promotions", headers=auth_headers)).json() == []
+
+
+@pytest.mark.asyncio
+async def test_search_suggestion_cache_invalidation_uses_only_search_keys():
+    class FakeCache:
+        def __init__(self):
+            self.keys = ["product-search:suggest:lamp", "product-search:suggest:chair", "rec:v1:trending:8"]
+            self.deleted = []
+
+        async def scan_iter(self, *, match: str, count: int):
+            assert match == "product-search:suggest:*"
+            assert count == 100
+            for key in self.keys:
+                if key.startswith("product-search:suggest:"):
+                    yield key
+
+        async def delete(self, *keys):
+            self.deleted.extend(keys)
+
+    cache = FakeCache()
+    await invalidate_search_suggestions(cache)
+    assert set(cache.deleted) == {"product-search:suggest:lamp", "product-search:suggest:chair"}
+    assert "rec:v1:trending:8" not in cache.deleted
 
 
 def test_postgres_search_expression_uses_full_text_trigram_and_bound_parameters():

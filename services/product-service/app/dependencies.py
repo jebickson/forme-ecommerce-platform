@@ -19,9 +19,10 @@ oauth2_scheme = OAuth2PasswordBearer(
 
 
 async def get_catalog_service(
+    request: Request,
     session: Annotated[AsyncSession, Depends(get_db)],
 ) -> CatalogService:
-    return CatalogService(session)
+    return CatalogService(session, getattr(request.app.state, "recommendation_cache", None))
 
 
 async def get_recommendation_service(

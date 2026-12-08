@@ -56,7 +56,7 @@ async def test_product_crud_search_and_pagination(
 
     updated = await client.patch(
         f"/products/{product_id}",
-        json={"price": "449.95", "stock_quantity": 5},
+        json={"price": "449.95", "stock_quantity": 5, "stock_adjustment_reason": "Warehouse count correction"},
         headers=auth_headers,
     )
     assert updated.status_code == 200

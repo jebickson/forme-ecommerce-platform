@@ -238,7 +238,7 @@ class OrderService:
         expected_discount: Decimal | None = None,
     ) -> CreateOrderResponse:
         await lock_checkout(self._session, user_id)
-        order = await self._find_by_idempotency(user_id, idempotency_key)
+        order = await self._find_by_idempotency(user_id, idempotency_key, lock=True)
         if order is not None:
             self._check_checkout_address(order, address_id)
             if order.coupon_code != coupon_code:
@@ -485,6 +485,11 @@ class OrderService:
             )
             await self._session.commit()
 
+        order = await self._session.scalar(self._order_query(lock=True).where(Order.id == order_id))
+        if order.status == "cancelled":
+            return self._to_response(order)
+        if order.status != "cancellation_pending":
+            raise HTTPException(409, "The order changed while cancelling. Refresh and try again.")
         try:
             result = await self._clients.products.release(order.id, "cancelled")
         except DownstreamError as error:
@@ -492,6 +497,13 @@ class OrderService:
                 status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
                 detail="Cancellation is pending while inventory is released.",
             ) from error
+        if result == "committed":
+            # A previous payment confirmation can commit Product stock before
+            # Order Service receives the response. Leave stock committed and
+            # allow the verified payment replay to finish this order.
+            self._set_status(order, "expiry_pending", "Payment confirmation is pending for committed stock.")
+            await self._session.commit()
+            raise HTTPException(409, "A captured payment is still being confirmed.")
         final_status = "expired" if result == "expired" else "cancelled"
         self._set_status(
             order,
@@ -502,6 +514,9 @@ class OrderService:
         return self._to_response(order)
 
     async def _complete_reservation(self, order: Order) -> None:
+        order = await self._session.scalar(self._order_query(lock=True).where(Order.id == order.id))
+        if order.status != "reservation_pending":
+            return
         if self._as_utc(order.reservation_expires_at) <= datetime.now(UTC):
             await self._expire_reservation(order)
             raise HTTPException(
@@ -548,12 +563,16 @@ class OrderService:
 
     async def _expire_reservation(self, order: Order) -> None:
         try:
-            await self._clients.products.release(order.id, "expired")
+            result = await self._clients.products.release(order.id, "expired")
         except DownstreamError as error:
             raise HTTPException(
                 status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
                 detail="The reservation expired and inventory release will retry.",
             ) from error
+        if result == "committed":
+            self._set_status(order, "expiry_pending", "Payment confirmation is pending for committed stock.")
+            await self._session.commit()
+            return
         self._set_status(
             order,
             "expired",
@@ -575,9 +594,11 @@ class OrderService:
         self,
         user_id: uuid.UUID,
         idempotency_key: str,
+        *,
+        lock: bool = False,
     ) -> Order | None:
         return await self._session.scalar(
-            self._order_query().where(
+            self._order_query(lock=lock).where(
                 Order.user_id == user_id,
                 Order.idempotency_key == idempotency_key,
             )
@@ -589,7 +610,7 @@ class OrderService:
             selectinload(Order.status_events),
         )
         if lock:
-            query = query.with_for_update()
+            query = query.with_for_update().execution_options(populate_existing=True)
         return query
 
     @staticmethod
@@ -705,15 +726,10 @@ class OrderService:
                 status_code=status.HTTP_409_CONFLICT,
                 detail="A different payment has already been recorded for this order.",
             )
-        if order.status != "pending_payment":
+        if order.status not in {"pending_payment", "expiry_pending"}:
             raise HTTPException(
                 status_code=status.HTTP_409_CONFLICT,
                 detail="The order is no longer eligible for payment.",
-            )
-        if self._as_utc(order.reservation_expires_at) <= datetime.now(UTC):
-            raise HTTPException(
-                status_code=status.HTTP_409_CONFLICT,
-                detail="The inventory reservation has expired.",
             )
         expected_paise = int(order.subtotal * 100)
         if currency != order.currency or amount_paise != expected_paise:
@@ -765,12 +781,13 @@ async def retry_pending_reservations(
     completed = 0
     service = OrderService(session, clients)
     for order in orders.all():
+        order_id = order.id
         try:
             await service._complete_reservation(order)
             completed += 1
         except HTTPException as error:
             if error.status_code != status.HTTP_503_SERVICE_UNAVAILABLE:
-                logger.warning("Pending order %s could not reserve stock", order.id)
+                logger.warning("Pending order %s could not reserve stock", order_id)
     return completed
 
 
@@ -793,6 +810,7 @@ async def release_finished_reservations(
     orders = list(result.all())
     service = OrderService(session, clients)
     updated = 0
+    order_ids = [order.id for order in orders]
     for order in orders:
         service._set_status(
             order,
@@ -801,13 +819,18 @@ async def release_finished_reservations(
         )
     if orders:
         await session.commit()
-    for order in orders:
+    for order_id in order_ids:
+        order = await session.scalar(service._order_query(lock=True).where(Order.id == order_id))
+        if order is None or order.status != "expiry_pending":
+            continue
         try:
-            await clients.products.release(order.id, "expired")
+            result = await clients.products.release(order_id, "expired")
         except DownstreamError:
-            logger.exception(
-                "Could not release expired inventory for order %s", order.id
-            )
+            logger.exception("Could not release expired inventory for order %s", order_id)
+            continue
+        if result == "committed":
+            # Product already settled the verified payment. Its replay can
+            # still finish the Order transition from expiry_pending to paid.
             continue
         final_status = "expired"
         service._set_status(
@@ -816,7 +839,7 @@ async def release_finished_reservations(
             "Reservation expired and inventory was released.",
         )
         updated += 1
-    if orders:
+    if order_ids:
         await session.commit()
     return updated
 
@@ -834,8 +857,6 @@ async def reconcile_release_requests(
         .with_for_update(skip_locked=True)
     )
     orders = list(result.all())
-    if orders:
-        await session.commit()
     service = OrderService(session, clients)
     resolved = 0
     for order in orders:
@@ -844,6 +865,10 @@ async def reconcile_release_requests(
             release_status = await clients.products.release(order.id, reason)
         except DownstreamError:
             logger.exception("Could not resolve reservation for order %s", order.id)
+            continue
+        if release_status == "committed":
+            self_status = "expiry_pending"
+            service._set_status(order, self_status, "Payment confirmation is pending for committed stock.")
             continue
         final_status = "expired" if release_status == "expired" else reason
         service._set_status(

@@ -70,6 +70,15 @@ def build_email_content(
     detail_rows: list[str] = []
     text_rows: list[str] = []
 
+    ticket_reference = event_data.get("ticket_reference")
+    if ticket_reference:
+        detail_rows.append(_detail_row("Ticket", str(ticket_reference)))
+        text_rows.append(f"Ticket: {ticket_reference}")
+    ticket_subject = event_data.get("ticket_subject")
+    if ticket_subject:
+        detail_rows.append(_detail_row("Subject", str(ticket_subject)))
+        text_rows.append(f"Subject: {ticket_subject}")
+
     order_number = event_data.get("order_number")
     if order_number:
         detail_rows.append(_detail_row("Order", str(order_number)))

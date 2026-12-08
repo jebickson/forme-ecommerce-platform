@@ -22,6 +22,26 @@ async def product_metrics(
     return await service.admin_metrics(low_stock_threshold)
 
 
+@admin_router.get("", response_model=ProductPage)
+async def admin_list_products(
+    service: CatalogServiceDep,
+    _admin_user_id: AdminUser,
+    q: Annotated[str | None, Query(min_length=1, max_length=200)] = None,
+    category_id: uuid.UUID | None = None,
+    min_price: Annotated[Decimal | None, Query(ge=0)] = None,
+    max_price: Annotated[Decimal | None, Query(ge=0)] = None,
+    offset: Annotated[int, Query(ge=0)] = 0,
+    limit: Annotated[int, Query(ge=1, le=100)] = 20,
+) -> ProductPage:
+    products, total, facets = await query_products(
+        service.session, query=q, category_id=category_id, subcategory_id=None,
+        min_price=min_price, max_price=max_price, min_rating=None,
+        availability=None, discounted=None, sort="newest", attributes={},
+        offset=offset, limit=limit, include_unpublished=True,
+    )
+    return ProductPage(items=[ProductResponse.model_validate(product) for product in products], total=total, offset=offset, limit=limit, facets=facets)
+
+
 @router.get("", response_model=ProductPage)
 async def list_products(
     request: Request,
@@ -77,6 +97,8 @@ async def get_product(
     service: CatalogServiceDep,
 ) -> ProductResponse:
     product = await service.get_product(product_id)
+    if not product.is_active or not product.is_published:
+        raise HTTPException(status_code=404, detail="Product not found")
     return ProductResponse.model_validate(product)
 
 
@@ -90,7 +112,7 @@ async def create_product(
     service: CatalogServiceDep,
     admin_user_id: AdminUser,
 ) -> ProductResponse:
-    product = await service.create_product(data)
+    product = await service.create_product(data, actor_id=admin_user_id)
     await service.record_admin_action(
         admin_user_id,
         "product.created",
@@ -112,7 +134,7 @@ async def update_product(
     service: CatalogServiceDep,
     admin_user_id: AdminUser,
 ) -> ProductResponse:
-    product = await service.update_product(product_id, data)
+    product = await service.update_product(product_id, data, actor_id=admin_user_id)
     await service.record_admin_action(
         admin_user_id,
         "product.updated",

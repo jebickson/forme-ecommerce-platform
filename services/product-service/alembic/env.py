@@ -5,6 +5,7 @@ from alembic import context
 from app.config import settings
 from app.database import Base
 from app.review_models import HelpfulVote, Review, ReviewOutboxEvent  # noqa: F401
+from app.stock_alerts import StockSubscription  # noqa: F401
 from app.models import ProductInteraction, RecommendationPreference, RecommendationConfig, SearchEvent, SearchPromotion, SearchSynonym  # noqa: F401
 from app.models import (  # noqa: F401
     AdminAuditLog,

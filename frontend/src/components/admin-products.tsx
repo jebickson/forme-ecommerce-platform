@@ -50,6 +50,8 @@ export function AdminProducts({ admin }: { admin: AdminIdentity }) {
       sku: "",
       price: 0,
       compare_at_price: null,
+      is_active: true,
+      is_published: true,
       stock_quantity: 0,
       category_id: "",
       image_url: "",
@@ -66,12 +68,9 @@ export function AdminProducts({ admin }: { admin: AdminIdentity }) {
         sku: values.sku,
         price: values.price,
         compare_at_price: values.compare_at_price,
-        ...(!editing || values.stock_quantity !== editing.stock_quantity
-          ? {
-              stock_quantity: values.stock_quantity,
-              expected_stock_quantity: editing?.stock_quantity,
-            }
-          : {}),
+        is_active: values.is_active,
+        is_published: values.is_published,
+        ...(!editing ? { stock_quantity: values.stock_quantity } : {}),
         category_id: values.category_id || null,
         ...(editing && values.image_url.trim() === (editing.image_urls[0] ?? "")
           ? {}
@@ -118,6 +117,8 @@ export function AdminProducts({ admin }: { admin: AdminIdentity }) {
       sku: product.sku,
       price: Number(product.price),
       compare_at_price: product.compare_at_price ? Number(product.compare_at_price) : null,
+      is_active: product.is_active ?? true,
+      is_published: product.is_published ?? true,
       stock_quantity: product.stock_quantity,
       category_id: product.category_id ?? "",
       image_url: product.image_urls[0] ?? "",
@@ -240,20 +241,29 @@ export function AdminProducts({ admin }: { admin: AdminIdentity }) {
                 />
                 {form.formState.errors.compare_at_price && <p className="field-error">Original price must be at least the current price.</p>}
               </div>
-              <div>
-                <label className="form-label" htmlFor="stock_quantity">Stock</label>
-                <Input
-                  className="h-11 rounded-xl bg-background"
-                  id="stock_quantity"
-                  min="0"
-                  step="1"
-                  type="number"
-                  {...form.register("stock_quantity", { valueAsNumber: true })}
-                />
-                {form.formState.errors.stock_quantity && (
-                  <p className="field-error">{form.formState.errors.stock_quantity.message}</p>
-                )}
-              </div>
+              {editing ? (
+                <div>
+                  <p className="form-label">Stock</p>
+                  <Link className="inline-flex min-h-11 items-center text-sm text-primary underline" href="/admin/inventory">
+                    Manage stock and movement history
+                  </Link>
+                </div>
+              ) : (
+                <div>
+                  <label className="form-label" htmlFor="stock_quantity">Initial stock</label>
+                  <Input
+                    className="h-11 rounded-xl bg-background"
+                    id="stock_quantity"
+                    min="0"
+                    step="1"
+                    type="number"
+                    {...form.register("stock_quantity", { valueAsNumber: true })}
+                  />
+                  {form.formState.errors.stock_quantity && (
+                    <p className="field-error">{form.formState.errors.stock_quantity.message}</p>
+                  )}
+                </div>
+              )}
             </div>
             <div>
               <label className="form-label" htmlFor="category_id">Category</label>
@@ -270,6 +280,10 @@ export function AdminProducts({ admin }: { admin: AdminIdentity }) {
               {categories.isError && (
                 <p className="field-error">Categories couldn’t be loaded.</p>
               )}
+            </div>
+            <div className="flex flex-wrap gap-5">
+              <label className="flex items-center gap-2 text-sm"><input type="checkbox" {...form.register("is_active")} /> Active</label>
+              <label className="flex items-center gap-2 text-sm"><input type="checkbox" {...form.register("is_published")} /> Published in storefront</label>
             </div>
             <div>
               <label className="form-label" htmlFor="image_url">Image URL</label>
@@ -427,6 +441,8 @@ const emptyForm: ProductFormValues = {
   sku: "",
   price: 0,
   compare_at_price: null,
+  is_active: true,
+  is_published: true,
   stock_quantity: 0,
   category_id: "",
   image_url: "",

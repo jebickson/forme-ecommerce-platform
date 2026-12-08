@@ -16,7 +16,10 @@ export type Product = {
   sku: string;
   price: string;
   compare_at_price?: string | null;
+  is_active?: boolean;
+  is_published?: boolean;
   stock_quantity: number;
+  low_stock_threshold?: number;
   image_urls: string[];
   tags: string[];
   attributes: Record<string, string>;
@@ -32,6 +35,9 @@ export type ProductPage = {
   facets?: {
     categories?: { id: string; name: string; parent_id: string | null; count: number }[];
     ratings?: { rating: number; count: number }[];
+    availability?: { in_stock: number; out_of_stock: number };
+    discounted?: number;
+    price?: { minimum: string | null; maximum: string | null };
   };
 };
 
@@ -144,7 +150,9 @@ export type Notification = {
     | "payment.completed.v1"
     | "payment.failed.v1"
     | "shipment.created.v1"
-    | "shipment.status_changed.v1";
+    | "shipment.status_changed.v1"
+    | `support.ticket.${"created" | "reply" | "resolved" | "reopened" | "customer_reply" | "new" | "staff_reopened" | "assigned" | "urgent" | "closed" | "status_changed"}.v1`
+    | `inventory.product.${"back_in_stock" | "low_stock" | "out_of_stock"}.v1`;
   title: string;
   message: string;
   data: Record<string, string | number>;

@@ -9,7 +9,7 @@ import { toast } from "sonner";
 import { FavoriteButton } from "@/components/wishlist-controls";
 import { RatingLabel } from "@/components/reviews";
 import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
+import { getStockStatus, StockAlertButton, StockBadge } from "@/components/stock-availability";
 import { ApiError, apiFetch } from "@/lib/api";
 import { formatPrice } from "@/lib/format";
 import { useCart } from "@/lib/use-cart";
@@ -17,9 +17,11 @@ import type { Product } from "@/lib/types";
 
 export function ProductCard({ product, index = 0, showActions = true, trackRecommendation = false }: { product: Product; index?: number; showActions?: boolean; trackRecommendation?: boolean }) {
   const [imageFailed, setImageFailed] = useState(false);
-  const { addItem, isAdding } = useCart();
+  const { addItem, isAdding, items } = useCart();
   const imageUrl = product.image_urls[0];
-  const inStock = product.stock_quantity > 0;
+  const stockStatus = getStockStatus(product);
+  const inStock = stockStatus !== "out_of_stock";
+  const atLimit = (items.find((line) => line.product.id === product.id)?.quantity ?? 0) >= product.stock_quantity;
   const added = async () => {
     try {
       if (!await addItem(product)) return;
@@ -79,9 +81,7 @@ export function ProductCard({ product, index = 0, showActions = true, trackRecom
           </div>
         )}
         <div className="pointer-events-none absolute left-3 top-3 z-20">
-          <Badge className="border-white/60 bg-background/85 text-foreground shadow-sm backdrop-blur">
-            {inStock ? "In stock" : "Sold out"}
-          </Badge>
+          <StockBadge product={product} className="shadow-sm backdrop-blur" />
         </div>
         {showActions && <FavoriteButton id={product.id} name={product.name} className="absolute right-3 top-3 z-20" />}
         {showActions && inStock && (
@@ -89,12 +89,15 @@ export function ProductCard({ product, index = 0, showActions = true, trackRecom
             aria-label={`Add ${product.name} to bag`}
             className="absolute bottom-3 right-3 z-20 size-10 rounded-full bg-background shadow-md transition duration-300 hover:bg-primary hover:text-primary-foreground sm:translate-y-2 sm:opacity-0 sm:group-hover:translate-y-0 sm:group-hover:opacity-100"
             onClick={() => void added()}
-            disabled={isAdding}
+            disabled={isAdding || atLimit}
             size="icon"
             variant="secondary"
           >
             <Plus aria-hidden="true" />
           </Button>
+        )}
+        {showActions && !inStock && (
+          <StockAlertButton className="absolute bottom-3 right-3 z-20 size-10 rounded-full bg-background shadow-md" compact product={product} />
         )}
         <Link
           aria-label={`See details for ${product.name}`}

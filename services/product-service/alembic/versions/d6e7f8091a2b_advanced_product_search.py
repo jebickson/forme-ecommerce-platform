@@ -15,7 +15,13 @@ def upgrade() -> None:
     op.create_index("ix_categories_parent_id", "categories", ["parent_id"])
     op.create_foreign_key("fk_categories_parent_id_categories", "categories", "categories", ["parent_id"], ["id"], ondelete="SET NULL")
     op.add_column("products", sa.Column("compare_at_price", sa.Numeric(10, 2), nullable=True))
+    op.add_column("products", sa.Column("is_active", sa.Boolean(), server_default=sa.true(), nullable=False))
+    op.add_column("products", sa.Column("is_published", sa.Boolean(), server_default=sa.true(), nullable=False))
     op.create_check_constraint("ck_products_compare_at_price_nonnegative", "products", "compare_at_price IS NULL OR compare_at_price >= price")
+    op.create_index("ix_products_visibility", "products", ["is_active", "is_published"])
+    op.create_index("ix_products_price", "products", ["price"])
+    op.create_index("ix_products_stock_quantity", "products", ["stock_quantity"])
+    op.create_index("ix_products_compare_at_price", "products", ["compare_at_price"])
     op.execute("CREATE INDEX ix_products_name_trgm ON products USING gin (name gin_trgm_ops)")
     op.execute("CREATE INDEX ix_products_description_trgm ON products USING gin (description gin_trgm_ops)")
     op.execute("CREATE INDEX ix_categories_name_trgm ON categories USING gin (name gin_trgm_ops)")
@@ -30,7 +36,6 @@ def upgrade() -> None:
         sa.Column("created_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False),
         sa.Column("updated_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False),
     )
-    op.create_index("ix_search_synonyms_term", "search_synonyms", ["term"])
     op.create_table(
         "search_promotions",
         sa.Column("product_id", sa.Uuid(), sa.ForeignKey("products.id", ondelete="CASCADE"), primary_key=True),
@@ -65,6 +70,12 @@ def downgrade() -> None:
     op.execute("DROP INDEX IF EXISTS ix_products_name_trgm")
     op.execute("DROP INDEX IF EXISTS ix_categories_name_trgm")
     op.drop_constraint("ck_products_compare_at_price_nonnegative", "products", type_="check")
+    op.drop_index("ix_products_visibility", table_name="products")
+    op.drop_index("ix_products_compare_at_price", table_name="products")
+    op.drop_index("ix_products_stock_quantity", table_name="products")
+    op.drop_index("ix_products_price", table_name="products")
+    op.drop_column("products", "is_published")
+    op.drop_column("products", "is_active")
     op.drop_column("products", "compare_at_price")
     op.drop_constraint("fk_categories_parent_id_categories", "categories", type_="foreignkey")
     op.drop_index("ix_categories_parent_id", table_name="categories")

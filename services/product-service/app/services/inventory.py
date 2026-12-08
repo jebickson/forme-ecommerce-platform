@@ -1,3 +1,5 @@
+import asyncio
+import logging
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from uuid import UUID
@@ -8,8 +10,12 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import settings
+from app.database import AsyncSessionLocal
+from app.inventory_movements import record_stock_movement
 from app.models import InventoryReservation, Product
 from app.schemas import InventoryReservationRequest
+
+logger = logging.getLogger(__name__)
 
 
 class InventoryService:
@@ -59,6 +65,9 @@ class InventoryService:
             .with_for_update()
         )
         products = {product.id: product for product in result.all()}
+        now = datetime.now(UTC)
+        if request.expires_at <= now:
+            raise HTTPException(409, "The reservation expired while waiting for inventory.")
 
         # A concurrent retry can finish while this request waits for product locks.
         existing = await self._reservation_rows(request.reservation_id, lock=True)
@@ -80,6 +89,8 @@ class InventoryService:
                     status_code=status.HTTP_404_NOT_FOUND,
                     detail="A product in this order no longer exists.",
                 )
+            if not product.is_active or not product.is_published:
+                raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="A product in this order is no longer available.")
             if product.price != item.expected_price:
                 raise HTTPException(
                     status_code=status.HTTP_409_CONFLICT,
@@ -94,7 +105,9 @@ class InventoryService:
         reservations = []
         for item in request.items:
             product = products[item.product_id]
+            before = product.stock_quantity
             product.stock_quantity -= item.quantity
+            await record_stock_movement(self._session, product, before, "reserved", "Checkout reservation", reservation_id=request.reservation_id)
             reservations.append(
                 InventoryReservation(
                     reservation_id=request.reservation_id,
@@ -136,6 +149,9 @@ class InventoryService:
                 raise HTTPException(status_code=404, detail="Committed inventory reservation was not found.")
             return "released", None, 0
 
+        if reason == "expired" and self._as_utc(reservations[0].expires_at) > datetime.now(UTC):
+            raise HTTPException(409, "This reservation has not expired.")
+
         if reason == "restocked" and any(row.status not in {"committed", "released"} for row in reservations):
             raise HTTPException(status_code=409, detail="Only committed inventory can be restocked.")
         source_status = "committed" if reason == "restocked" else "reserved"
@@ -158,7 +174,14 @@ class InventoryService:
                 continue
             product = products.get(reservation.product_id)
             if product is not None:
+                before = product.stock_quantity
                 product.stock_quantity += reservation.quantity
+                kind, explanation = {
+                    "expired": ("expired", "Checkout reservation expired"),
+                    "cancelled": ("released", "Order cancelled before payment"),
+                    "restocked": ("restocked", "Approved stock restoration"),
+                }[reason]
+                await record_stock_movement(self._session, product, before, kind, explanation, reservation_id=reservation_id)
             reservation.status = "expired" if reason == "expired" else "released"
             released_items += 1
 
@@ -186,9 +209,11 @@ class InventoryService:
         )
         for product in products:
             quantity = selected[product.id]
+            before = product.stock_quantity
             product.stock_quantity += quantity
             reservations[product.id].return_case_id = case_id
             reservations[product.id].returned_quantity = quantity
+            await record_stock_movement(self._session, product, before, "returned", "Approved restockable return", reservation_id=reservation_id)
         await self._session.flush()
 
     async def commit(self, reservation_id: UUID) -> str:
@@ -206,13 +231,24 @@ class InventoryService:
                 status_code=status.HTTP_409_CONFLICT,
                 detail="Inventory reservation is no longer active.",
             )
-        if self._as_utc(reservations[0].expires_at) <= datetime.now(UTC):
+        committed_at = datetime.now(UTC)
+        if self._as_utc(reservations[0].expires_at) <= committed_at:
             raise HTTPException(
                 status_code=status.HTTP_409_CONFLICT,
                 detail="Inventory reservation has expired.",
             )
+        products = {
+            product.id: product
+            for product in await self._session.scalars(
+                select(Product).where(Product.id.in_([row.product_id for row in reservations]))
+                .order_by(Product.id).with_for_update()
+            )
+        }
         for reservation in reservations:
             reservation.status = "committed"
+            reservation.committed_at = committed_at
+            product = products[reservation.product_id]
+            await record_stock_movement(self._session, product, product.stock_quantity, "sold", "Verified payment committed reserved stock", quantity=reservation.quantity, reservation_id=reservation_id)
         await self._session.flush()
         return "committed"
 
@@ -270,3 +306,29 @@ class InventoryService:
         if value.tzinfo is None:
             return value.replace(tzinfo=UTC)
         return value.astimezone(UTC)
+
+
+async def expire_due_reservations(limit: int = 100) -> int:
+    async with AsyncSessionLocal() as session:
+        reservation_ids = list(await session.scalars(
+            select(InventoryReservation.reservation_id)
+            .where(InventoryReservation.status == "reserved", InventoryReservation.expires_at <= datetime.now(UTC))
+            .group_by(InventoryReservation.reservation_id)
+            .order_by(func.min(InventoryReservation.expires_at), InventoryReservation.reservation_id)
+            .limit(limit)
+        ))
+    released = 0
+    for reservation_id in reservation_ids:
+        async with AsyncSessionLocal.begin() as session:
+            _, _, items = await InventoryService(session).release(reservation_id, "expired")
+            released += items
+    return released
+
+
+async def inventory_expiry_loop() -> None:
+    while True:
+        try:
+            await expire_due_reservations()
+        except Exception:
+            logger.exception("Inventory expiry scan failed.")
+        await asyncio.sleep(20)

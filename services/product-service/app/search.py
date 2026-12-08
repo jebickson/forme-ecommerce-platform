@@ -19,6 +19,24 @@ def normalize_query(value: str | None) -> str:
     return " ".join((value or "").split())[:200]
 
 
+async def invalidate_search_suggestions(cache: Any | None) -> None:
+    """Remove cached autocomplete cards after catalog or category changes."""
+    if cache is None:
+        return
+    try:
+        batch: list[str] = []
+        async for key in cache.scan_iter(match="product-search:suggest:*", count=100):
+            batch.append(key)
+            if len(batch) == 100:
+                await cache.delete(*batch)
+                batch.clear()
+        if batch:
+            await cache.delete(*batch)
+    except Exception:
+        # Cache invalidation must not roll back a successful catalog update.
+        return
+
+
 async def synonym_terms(session: AsyncSession, query: str) -> list[str]:
     if not query:
         return []
@@ -37,15 +55,13 @@ def catalog_query(query: str | None, terms: list[str] | None = None):
     if not query:
         return None, 0
     query = normalize_query(query)
-    text_fields = func.concat_ws(
-        " ",
-        Product.name,
-        Product.description,
-        Product.sku,
-        cast(Product.tags, Text),
-        cast(Product.attributes, Text),
-        Category.name,
-        Category.description,
+    # Keep this expression aligned with ix_products_search_vector so PostgreSQL can use its GIN index.
+    text_fields = (
+        func.coalesce(Product.name, "") + " "
+        + func.coalesce(Product.description, "") + " "
+        + func.coalesce(Product.sku, "") + " "
+        + func.coalesce(cast(Product.tags, Text), "") + " "
+        + func.coalesce(cast(Product.attributes, Text), "")
     )
     ts_document = func.to_tsvector("simple", text_fields)
     query_terms = list(dict.fromkeys([query, *(terms or [])]))
@@ -84,6 +100,7 @@ async def query_products(
     attributes: dict[str, str],
     offset: int,
     limit: int,
+    include_unpublished: bool = False,
 ) -> tuple[list[Product], int, dict[str, Any]]:
     normalized = normalize_query(query)
     synonym_values = await synonym_terms(session, normalized)
@@ -100,6 +117,8 @@ async def query_products(
     else:
         search_condition, rank = None, 0
     conditions = []
+    if not include_unpublished:
+        conditions.extend([Product.is_active.is_(True), Product.is_published.is_(True)])
     if search_condition is not None:
         conditions.append(search_condition)
     if category_id:
@@ -111,14 +130,20 @@ async def query_products(
         conditions.append(Product.price >= min_price)
     if max_price is not None:
         conditions.append(Product.price <= max_price)
+    availability_condition = None
     if availability == "in_stock":
-        conditions.append(Product.stock_quantity > 0)
+        availability_condition = Product.stock_quantity > 0
+        conditions.append(availability_condition)
     elif availability == "out_of_stock":
-        conditions.append(Product.stock_quantity <= 0)
+        availability_condition = Product.stock_quantity <= 0
+        conditions.append(availability_condition)
+    discount_condition = None
     if discounted is True:
-        conditions.append(Product.compare_at_price > Product.price)
+        discount_condition = Product.compare_at_price > Product.price
+        conditions.append(discount_condition)
     elif discounted is False:
-        conditions.append(or_(Product.compare_at_price.is_(None), Product.compare_at_price <= Product.price))
+        discount_condition = or_(Product.compare_at_price.is_(None), Product.compare_at_price <= Product.price)
+        conditions.append(discount_condition)
     for key, value in attributes.items():
         conditions.append(cast(Product.attributes, Text).ilike(f'%"{key}": "{value}"%'))
 
@@ -144,6 +169,7 @@ async def query_products(
     categories_query = (
         select(Category.id, Category.name, Category.parent_id, func.count(Product.id))
         .join(Product, Product.category_id == Category.id)
+        .join(ratings, ratings.c.product_id == Product.id, isouter=True)
         .where(*conditions)
         .group_by(Category.id, Category.name, Category.parent_id)
         .order_by(Category.name)
@@ -153,7 +179,7 @@ async def query_products(
         for row in (await session.execute(categories_query)).all()
     ]
     rating_facets = []
-    facet_conditions = [condition for condition in conditions if condition is not rating_condition]
+    facet_conditions = [condition for condition in conditions if condition is not rating_condition and condition is not availability_condition and condition is not discount_condition]
     for star in range(1, 6):
         count = await session.scalar(
             select(func.count()).select_from(Product).join(ratings, ratings.c.product_id == Product.id, isouter=True)
@@ -161,6 +187,25 @@ async def query_products(
             .where(*facet_conditions, ratings.c.avg_rating >= star, ratings.c.avg_rating < star + 1)
         )
         rating_facets.append({"rating": star, "count": int(count or 0)})
+
+    async def count_facet(*expressions: Any) -> int:
+        value = await session.scalar(
+            select(func.count()).select_from(Product)
+            .join(ratings, ratings.c.product_id == Product.id, isouter=True)
+            .join(Category, Product.category_id == Category.id, isouter=True)
+            .where(*facet_conditions, *expressions)
+        )
+        return int(value or 0)
+
+    in_stock_count = await count_facet(Product.stock_quantity > 0)
+    out_of_stock_count = await count_facet(Product.stock_quantity <= 0)
+    discounted_count = await count_facet(Product.compare_at_price > Product.price)
+    price_range = (await session.execute(
+        select(func.min(Product.price), func.max(Product.price)).select_from(Product)
+        .join(ratings, ratings.c.product_id == Product.id, isouter=True)
+        .join(Category, Product.category_id == Category.id, isouter=True)
+        .where(*facet_conditions)
+    )).one()
 
     order_by: list[Any]
     if sort == "price_asc":
@@ -187,7 +232,13 @@ async def query_products(
         .limit(limit)
     )
     products = list((await session.scalars(query_stmt)).all())
-    facets = {"categories": category_facets, "ratings": rating_facets}
+    facets = {
+        "categories": category_facets,
+        "ratings": rating_facets,
+        "availability": {"in_stock": in_stock_count, "out_of_stock": out_of_stock_count},
+        "discounted": discounted_count,
+        "price": {"minimum": str(price_range[0]) if price_range[0] is not None else None, "maximum": str(price_range[1]) if price_range[1] is not None else None},
+    }
     return products, total, facets
 
 

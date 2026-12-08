@@ -25,7 +25,38 @@ EventType = Literal[
     "credit-note.generated.v1",
     "shipment.created.v1",
     "shipment.status_changed.v1",
+    "support.ticket.created.v1",
+    "support.ticket.reply.v1",
+    "support.ticket.resolved.v1",
+    "support.ticket.reopened.v1",
+    "support.ticket.customer_reply.v1",
+    "support.ticket.new.v1",
+    "support.ticket.staff_reopened.v1",
+    "support.ticket.assigned.v1",
+    "support.ticket.urgent.v1",
+    "support.ticket.closed.v1",
+    "support.ticket.status_changed.v1",
+    "inventory.product.back_in_stock.v1",
+    "inventory.product.low_stock.v1",
+    "inventory.product.out_of_stock.v1",
 ]
+
+INVENTORY_ADMIN_EVENTS = frozenset({"inventory.product.low_stock.v1", "inventory.product.out_of_stock.v1"})
+BACK_IN_STOCK_EVENT = "inventory.product.back_in_stock.v1"
+
+
+class InventoryAdminEvent(BaseModel):
+    event_id: UUID
+    event_type: Literal["inventory.product.low_stock.v1", "inventory.product.out_of_stock.v1"]
+    product_id: UUID
+    product_name: Annotated[str, Field(min_length=1, max_length=200)]
+    available_quantity: Annotated[int, Field(ge=0)]
+
+STAFF_SUPPORT_EVENTS = frozenset({
+    "support.ticket.customer_reply.v1", "support.ticket.new.v1",
+    "support.ticket.staff_reopened.v1", "support.ticket.assigned.v1",
+    "support.ticket.urgent.v1",
+})
 
 
 class DomainEvent(BaseModel):
@@ -42,6 +73,8 @@ class DomainEvent(BaseModel):
     coupon_code: Annotated[str, Field(max_length=32)] | None = None
     discount_amount: Decimal | None = Field(default=None, ge=0, max_digits=12, decimal_places=2)
     product_id: UUID | None = None
+    product_name: Annotated[str, Field(max_length=200)] | None = None
+    available_quantity: Annotated[int, Field(ge=0)] | None = None
     order_number: str | None = None
     invoice_id: UUID | None = None
     invoice_number: str | None = None
@@ -59,6 +92,11 @@ class DomainEvent(BaseModel):
     status: str | None = None
     estimated_delivery_at: datetime | None = None
     note: Annotated[str, Field(max_length=500)] | None = None
+    ticket_id: UUID | None = None
+    ticket_reference: Annotated[str, Field(max_length=32)] | None = None
+    ticket_subject: Annotated[str, Field(max_length=160)] | None = None
+    support_staff: bool = False
+    assigned_to: UUID | None = None
 
 
 class OrderItemSnapshot(BaseModel):

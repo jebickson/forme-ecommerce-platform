@@ -21,7 +21,10 @@ from app.email import (
 from app.models import EmailDelivery, Notification
 import httpx
 from app.schemas import (
+    BACK_IN_STOCK_EVENT,
     DomainEvent,
+    INVENTORY_ADMIN_EVENTS,
+    STAFF_SUPPORT_EVENTS,
     NotificationPage,
     NotificationResponse,
     ReadAllResponse,
@@ -72,6 +75,9 @@ class NotificationService:
                 "content": base64.b64encode(response.content).decode("ascii"),
             })
         async with self._session.begin():
+            if self._session.get_bind().dialect.name == "postgresql":
+                lock_id = int.from_bytes(event.event_id.bytes[:8], "big", signed=True)
+                await self._session.execute(select(func.pg_advisory_xact_lock(lock_id)))
             row = await self._session.scalar(
                 select(Notification)
                 .where(Notification.event_id == event.event_id)
@@ -97,11 +103,12 @@ class NotificationService:
             self._session.add(row)
             await self._session.flush()
 
-            recipient = event.email or (contact.email if contact else None)
+            use_registered_contact = event.event_type.startswith("support.ticket.") or event.event_type == BACK_IN_STOCK_EVENT
+            recipient = (contact.email if contact else None) if use_registered_contact else (event.email or (contact.email if contact else None))
             first_name = event.first_name or (contact.first_name if contact else "")
-            personalized_message = message.format(first_name=first_name or "there")
+            personalized_message = message.replace("{first_name}", first_name or "there", 1)
             row.message = personalized_message
-            if recipient is None or event.event_type == "review.responded.v1":
+            if recipient is None or event.event_type in STAFF_SUPPORT_EVENTS | INVENTORY_ADMIN_EVENTS or event.event_type == "review.responded.v1":
                 return
 
             content = build_email_content(
@@ -109,7 +116,7 @@ class NotificationService:
                 personalized_message,
                 cta,
                 data,
-                cta_label="View your review" if event.event_type == "review.approved.v1" else "View your order",
+                cta_label=("View product" if event.event_type == BACK_IN_STOCK_EVENT else "View your review" if event.event_type == "review.approved.v1" else "View support request" if event.event_type.startswith("support.ticket.") else "View your order"),
             )
             recipient_key = sha256(recipient.strip().casefold().encode()).hexdigest()
             smtp_status = "pending" if email_sender.enabled else "disabled"
@@ -234,7 +241,36 @@ class NotificationService:
 
 
 def _content_for(event: DomainEvent) -> tuple[str, str, str, str]:
+    if event.event_type == BACK_IN_STOCK_EVENT:
+        url = f"{settings.public_frontend_url.rstrip('/')}/products/{event.product_id}"
+        title = "Back in stock"
+        return title, f"Hello {{first_name}}, {event.product_name or 'the product you subscribed to'} is available again.", title, url
+    if event.event_type in INVENTORY_ADMIN_EVENTS:
+        title = "Low stock" if event.available_quantity else "Out of stock"
+        message = f"{event.product_name or 'A product'} has {event.available_quantity} available."
+        return title, message, title, f"{settings.public_frontend_url.rstrip('/')}/admin/inventory"
     order_url = f"{settings.public_frontend_url.rstrip('/')}/orders/{event.order_id}"
+    if event.event_type.startswith("support.ticket."):
+        path = "/admin/support" if event.event_type in STAFF_SUPPORT_EVENTS else "/support"
+        ticket_url = f"{settings.public_frontend_url.rstrip('/')}{path}"
+        if event.ticket_id:
+            ticket_url += f"?ticket={event.ticket_id}"
+        reference = event.ticket_reference or "your support request"
+        details = {
+            "support.ticket.created.v1": ("Support request received", f"We received {reference} and will reply as soon as we can."),
+            "support.ticket.reply.v1": ("New support reply", f"There is a new reply on {reference}."),
+            "support.ticket.resolved.v1": ("Support request resolved", f"Your request {reference} has been marked resolved."),
+            "support.ticket.reopened.v1": ("Support request reopened", f"Your request {reference} is open again."),
+            "support.ticket.customer_reply.v1": ("Customer replied", f"A customer replied on {reference}."),
+            "support.ticket.new.v1": ("New support ticket", f"A customer opened {reference}."),
+            "support.ticket.staff_reopened.v1": ("Support ticket reopened", f"{reference} is open again."),
+            "support.ticket.assigned.v1": ("Support ticket assigned", f"{reference} was assigned to you."),
+            "support.ticket.urgent.v1": ("Urgent support request", f"{reference} needs urgent attention."),
+            "support.ticket.closed.v1": ("Support request closed", f"Your request {reference} has been closed."),
+            "support.ticket.status_changed.v1": ("Support request updated", f"The status of {reference} changed."),
+        }
+        title, message = details[event.event_type]
+        return title, f"Hello {{first_name}}, {message}", title, ticket_url
     if event.event_type in {"review.approved.v1", "review.responded.v1"}:
         title = ("Your review was published" if event.event_type == "review.approved.v1"
                  else "JebicksonShop responded to your review")
@@ -362,6 +398,13 @@ def _content_for(event: DomainEvent) -> tuple[str, str, str, str]:
 
 
 def _safe_event_data(event: DomainEvent) -> dict[str, object]:
+    if event.event_type == BACK_IN_STOCK_EVENT or event.event_type in INVENTORY_ADMIN_EVENTS:
+        return {"product_id": str(event.product_id), "available_quantity": event.available_quantity or 0}
+    if event.event_type.startswith("support.ticket."):
+        return {
+            key: str(value) for key in ("ticket_id", "ticket_reference", "ticket_subject", "status")
+            if (value := getattr(event, key)) is not None
+        }
     keys = (
         "product_id",
         "order_id",
@@ -375,6 +418,8 @@ def _safe_event_data(event: DomainEvent) -> dict[str, object]:
         "estimated_delivery_at",
         "note",
         "failure_reason",
+        "ticket_id",
+        "ticket_reference",
     )
     data: dict[str, object] = {}
     for key in keys:

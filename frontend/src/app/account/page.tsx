@@ -5,7 +5,7 @@ import { RecommendationPrivacy } from "@/components/recommendation-privacy";
 
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowRight, LoaderCircle, LogOut, ShieldCheck, UserRound } from "lucide-react";
+import { ArrowRight, Headset, LoaderCircle, LogOut, ShieldCheck, UserRound } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect } from "react";
@@ -195,6 +195,9 @@ export default function AccountPage() {
           </span>
         </span>
         <ArrowRight className="size-4 text-muted-foreground" />
+      </Link>
+      <Link className="mt-3 flex items-center justify-between rounded-[22px] border border-border bg-card p-5 transition hover:border-primary/35 sm:p-6" href="/support">
+        <span><span className="flex items-center gap-2 font-medium"><Headset className="size-4 text-primary" /> Customer support</span><span className="mt-1 block text-xs text-muted-foreground">View support requests and contact our team.</span></span><ArrowRight className="size-4 text-muted-foreground" />
       </Link>
       <RecommendationPrivacy />
       <MyReviews userId={user.id} />

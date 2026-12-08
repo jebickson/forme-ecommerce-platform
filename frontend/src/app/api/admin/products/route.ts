@@ -13,8 +13,10 @@ export async function GET(request: NextRequest): Promise<Response> {
   if ("response" in authorization) return authorization.response;
 
   const query = request.nextUrl.searchParams.toString();
+  const token = await getAccessToken();
   const response = await fetchBackend(
-    `${productServiceUrl}/products${query ? `?${query}` : ""}`,
+    `${productServiceUrl}/admin/products${query ? `?${query}` : ""}`,
+    { headers: token ? { Authorization: `Bearer ${token}` } : {} },
   );
   return relayBackendResponse(response);
 }

@@ -123,15 +123,15 @@ class RecommendationService:
         return enabled
 
     async def _catalog(self) -> list[tuple[Product, Category | None]]:
-        rows = await self.db.execute(select(Product, Category).outerjoin(Category, Category.id == Product.category_id))
+        rows = await self.db.execute(select(Product, Category).outerjoin(Category, Category.id == Product.category_id).where(Product.is_active.is_(True), Product.is_published.is_(True)))
         return list(rows.all())
 
     async def _vector_model(self) -> tuple[list[UUID], Any]:
         global _model_fingerprint, _model_ids, _model_matrix
-        products = (await self.db.execute(select(Product.id, Product.updated_at).order_by(Product.id))).all()
+        products = (await self.db.execute(select(Product.id, Product.updated_at, Product.is_active, Product.is_published).order_by(Product.id))).all()
         categories = (await self.db.execute(select(Category.id, Category.updated_at).order_by(Category.id))).all()
         stamp = ";".join(
-            [f"p:{product_id}:{updated_at}" for product_id, updated_at in products]
+            [f"p:{product_id}:{updated_at}:{is_active}:{is_published}" for product_id, updated_at, is_active, is_published in products]
             + [f"c:{category_id}:{updated_at}" for category_id, updated_at in categories]
         )
         fingerprint = hashlib.sha1(stamp.encode(), usedforsecurity=False).hexdigest()
@@ -207,7 +207,7 @@ class RecommendationService:
     async def _product_map(self, ids: set[UUID], *, limit: int, available_only: bool = True) -> list[Product]:
         if not ids:
             return []
-        query = select(Product).where(Product.id.in_(ids))
+        query = select(Product).where(Product.id.in_(ids), Product.is_active.is_(True), Product.is_published.is_(True))
         if available_only:
             query = query.where(Product.stock_quantity > 0)
         products = list((await self.db.scalars(query)).all())
@@ -295,7 +295,7 @@ class RecommendationService:
             except (KeyError, ValueError, TypeError):
                 continue
         weights = config["weights"]
-        available = set(await self.db.scalars(select(Product.id).where(Product.stock_quantity > 0)))
+        available = set(await self.db.scalars(select(Product.id).where(Product.stock_quantity > 0, Product.is_active.is_(True), Product.is_published.is_(True))))
         ranked = [product_id for product_id in ids if product_id in available and product_id not in seed_weights]
         ranked.sort(key=lambda product_id: (
             weights["content"] * scores.get(product_id, 0)
@@ -321,7 +321,7 @@ class RecommendationService:
             return [ProductResponse.model_validate(p) for p in cached]
         ids, matrix = await self._vector_model()
         source = await self.db.get(Product, product_id)
-        if source is None:
+        if source is None or not source.is_active or not source.is_published:
             return []
         ordered_ids: list[UUID] = []
         if matrix is not None and product_id in ids:
@@ -331,7 +331,7 @@ class RecommendationService:
         if len(ordered_ids) < limit:
             trending = await self.trending(limit + 1)
             ordered_ids.extend(product.id for product in trending if product.id != product_id and product.id not in ordered_ids)
-        available = set(await self.db.scalars(select(Product.id).where(Product.id.in_(ordered_ids), Product.stock_quantity > 0))) if ordered_ids else set()
+        available = set(await self.db.scalars(select(Product.id).where(Product.id.in_(ordered_ids), Product.stock_quantity > 0, Product.is_active.is_(True), Product.is_published.is_(True)))) if ordered_ids else set()
         ordered_ids = [candidate_id for candidate_id in ordered_ids if candidate_id in available]
         candidates = await self._product_map(set(ordered_ids), limit=len(ordered_ids))
         by_id = {product.id: product for product in candidates}

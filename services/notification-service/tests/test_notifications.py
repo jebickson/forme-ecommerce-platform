@@ -1,11 +1,15 @@
 import uuid
+import os
 from datetime import UTC, datetime
 from typing import Self
 
 import httpx
+import aio_pika
 import pytest
 import resend
 from app.config import settings
+from app.config import rabbitmq_url
+from app.consumer import NotificationEventConsumer
 from app.email import (
     BrevoAPIError,
     BrevoEmailSender,
@@ -52,6 +56,125 @@ class FakeEmailSender:
     ) -> SendReceipt:
         self.sent.append((recipient, subject, html_body, text_body, event_id))
         return SendReceipt("smtp-message-id")
+
+
+@pytest.mark.asyncio
+async def test_inventory_alerts_use_authorized_recipients_and_deduplicate(notification_context, monkeypatch):
+    customer, admin = notification_context["user_id"], uuid.uuid4()
+    product = uuid.uuid4()
+
+    class Contacts:
+        async def get_contact(self, user_id, *, active_only=False):
+            assert user_id == customer and active_only
+            return UserContact(email="registered@example.test", first_name="Sam", last_name="Test")
+
+        async def inventory_recipients(self):
+            return {admin}
+
+    class Delivery:
+        def __init__(self, event_type, **fields):
+            import json
+            self.message_id = str(uuid.uuid4())
+            self.type = event_type
+            self.body = json.dumps({
+                "event_id": self.message_id, "event_type": event_type, "product_id": str(product),
+                "product_name": "Desk {edition}", **fields,
+            }).encode()
+            self.acknowledged = False
+
+        async def ack(self):
+            self.acknowledged = True
+
+    monkeypatch.setattr("app.consumer.AsyncSessionLocal", notification_context["session_factory"])
+    monkeypatch.setattr(settings, "email_provider", "brevo")
+    monkeypatch.setattr(settings, "brevo_enabled", True)
+    monkeypatch.setattr(settings, "brevo_api_key", SecretStr("mock-key"))
+    monkeypatch.setattr(settings, "brevo_sender_email", "shop@example.test")
+    monkeypatch.setattr(settings, "brevo_test_recipient", None)
+    consumer = NotificationEventConsumer(Contacts(), FakeEmailSender(), FakeResendSender(), FakeBrevoSender())
+    customer_event = Delivery("inventory.product.back_in_stock.v1", user_id=str(customer), available_quantity=4, email="ignored@example.test")
+    admin_event = Delivery("inventory.product.low_stock.v1", available_quantity=2, email="ignored@example.test")
+    for message in (customer_event, admin_event, customer_event, admin_event):
+        await consumer._process_message(message)
+        assert message.acknowledged
+    session = notification_context["db_session"]
+    entries = list(await session.scalars(select(Notification)))
+    assert {(n.user_id, n.title) for n in entries} == {(customer, "Back in stock"), (admin, "Low stock")}
+    assert len(entries) == 2
+    emails = list(await session.scalars(select(EmailDelivery).where(EmailDelivery.channel == "brevo")))
+    assert len(emails) == 1
+    assert emails[0].recipient_email == "registered@example.test"
+    assert emails[0].status == "pending"
+    assert f"/products/{product}" in emails[0].payload["html_body"]
+
+
+@pytest.mark.asyncio
+@pytest.mark.skipif(os.getenv("SUPPORT_NOTIFICATION_BROKER_TEST") != "1", reason="requires Docker RabbitMQ")
+async def test_support_events_cross_rabbitmq_and_create_scoped_notifications(notification_context, monkeypatch):
+    customer = notification_context["user_id"]
+    staff = uuid.uuid4()
+    ticket_id = uuid.uuid4()
+    contact = UserContact(email="registered@example.test", first_name="Sam", last_name="Test")
+
+    class Contacts:
+        async def get_contact(self, user_id):
+            assert user_id == customer
+            return contact
+
+        async def support_recipients(self, assigned_to, exclude):
+            assert exclude == customer
+            return {staff}
+
+    monkeypatch.setattr("app.consumer.AsyncSessionLocal", notification_context["session_factory"])
+    monkeypatch.setattr(settings, "email_provider", "brevo")
+    monkeypatch.setattr(settings, "brevo_enabled", True)
+    monkeypatch.setattr(settings, "brevo_api_key", SecretStr("mock-key"))
+    monkeypatch.setattr(settings, "brevo_sender_email", "shop@example.test")
+    monkeypatch.setattr(settings, "brevo_test_recipient", None)
+    brevo = FakeBrevoSender()
+    consumer = NotificationEventConsumer(Contacts(), FakeEmailSender(), FakeResendSender(), brevo)
+    conn = await aio_pika.connect(rabbitmq_url(), timeout=5)
+    async with conn:
+        channel = await conn.channel(on_return_raises=True)
+        name = f"forme.notification.support-test.{uuid.uuid4()}"
+        exchange = await channel.declare_exchange(name, aio_pika.ExchangeType.TOPIC, auto_delete=True)
+        queue = await channel.declare_queue(name, exclusive=True, auto_delete=True)
+        await queue.bind(exchange, "support.ticket.#")
+        for action, is_staff in (
+            ("created", False), ("reply", False), ("resolved", False),
+            ("reopened", False), ("customer_reply", True), ("new", True),
+        ):
+            event = DomainEvent(
+                event_id=uuid.uuid4(), event_type=f"support.ticket.{action}.v1",
+                user_id=customer, ticket_id=ticket_id, ticket_reference="SUP-TEST",
+                ticket_subject="Support regression", status="Open", support_staff=is_staff,
+                note="private legacy note",
+            )
+            for _ in range(2):
+                await exchange.publish(aio_pika.Message(
+                    body=event.model_dump_json().encode(), message_id=str(event.event_id), type=event.event_type,
+                ), routing_key=event.event_type)
+                await consumer._process_message(await queue.get(timeout=5))
+
+    session = notification_context["db_session"]
+    records = list(await session.scalars(select(Notification)))
+    assert len(records) == 6
+    assert sum(row.user_id == staff for row in records) == 2
+    assert all("note" not in row.data and row.data["ticket_id"] == str(ticket_id) for row in records)
+    deliveries = list(await session.scalars(select(EmailDelivery).where(EmailDelivery.channel == "brevo")))
+    assert len(deliveries) == 4
+    assert all(row.recipient_email == contact.email and row.status == "pending" for row in deliveries)
+    assert all(f"/support?ticket={ticket_id}" in row.payload["html_body"] for row in deliveries)
+    assert all("private legacy note" not in row.payload["html_body"] for row in deliveries)
+    await session.rollback()
+    worker = EmailDeliveryWorker(FakeEmailSender(), FakeResendSender(), brevo, notification_context["session_factory"])
+    await worker.run_once()
+    assert len(brevo.sent) == 4
+    assert all(send[0] == contact.email for send in brevo.sent)
+    accepted = await session.scalar(select(func.count()).select_from(EmailDelivery).where(
+        EmailDelivery.channel == "brevo", EmailDelivery.status == "accepted",
+    ))
+    assert accepted == 4
 
 
 class FakeResendSender(FakeEmailSender):

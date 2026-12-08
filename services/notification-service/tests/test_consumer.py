@@ -27,7 +27,8 @@ class FakeChannel:
     is_closed = False
 
     def __init__(self) -> None:
-        self.default_exchange = FakeDefaultExchange()
+        self.retry_exchange = FakeDefaultExchange()
+        self.dead_letter_exchange = FakeDefaultExchange()
 
 
 class FakeIncomingMessage:
@@ -49,6 +50,8 @@ async def test_failure_is_delayed_and_retry_count_is_preserved() -> None:
     )
     channel = FakeChannel()
     consumer._channel = channel
+    consumer._retry_exchange = channel.retry_exchange
+    consumer._dead_letter_exchange = channel.dead_letter_exchange
 
     await consumer._republish(
         FakeIncomingMessage(),
@@ -57,10 +60,23 @@ async def test_failure_is_delayed_and_retry_count_is_preserved() -> None:
         retry_count=3,
     )
 
-    message, destination = channel.default_exchange.published[0]
+    message, destination = channel.retry_exchange.published[0]
     assert destination == settings.retry_queue
     assert message.headers["x-forme-retry-count"] == 3
     assert message.message_id == FakeIncomingMessage.message_id
+    await contacts.close()
+
+
+async def test_permanent_failure_uses_named_dead_letter_exchange() -> None:
+    contacts = UserContactClient()
+    consumer = NotificationEventConsumer(contacts, EmailSender(), ResendEmailSender(), BrevoEmailSender())
+    channel = FakeChannel()
+    consumer._channel = channel
+    consumer._retry_exchange = channel.retry_exchange
+    consumer._dead_letter_exchange = channel.dead_letter_exchange
+    await consumer._republish(FakeIncomingMessage(), settings.dead_letter_queue, RuntimeError("invalid event"))
+    _, destination = channel.dead_letter_exchange.published[0]
+    assert destination == settings.dead_letter_queue
     await contacts.close()
 
 

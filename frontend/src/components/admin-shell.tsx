@@ -12,9 +12,11 @@ import {
   CreditCard,
   FileText,
   LayoutDashboard,
+  LifeBuoy,
   MailCheck,
   Menu,
   Package,
+  PackageCheck,
   RotateCcw,
   SearchCheck,
   Sparkles,
@@ -41,6 +43,7 @@ const navigation = [
   { href: "/admin/search", label: "Search analytics", icon: SearchCheck },
   { href: "/admin/orders", label: "Orders", icon: Package },
   { href: "/admin/products", label: "Products & inventory", icon: Boxes },
+  { href: "/admin/inventory", label: "Stock management", icon: PackageCheck },
   { href: "/admin/reviews", label: "Reviews & ratings", icon: MailCheck },
   { href: "/admin/categories", label: "Categories", icon: Tags },
   { href: "/admin/coupons", label: "Coupons & Offers", icon: Tags },
@@ -50,6 +53,7 @@ const navigation = [
   { href: "/admin/after-sales", label: "Returns and refunds", icon: RotateCcw },
   { href: "/admin/customers", label: "Customers", icon: Users },
   { href: "/admin/notifications", label: "Notifications", icon: MailCheck },
+  { href: "/admin/support", label: "Customer Support", icon: LifeBuoy },
   { href: "/admin/health", label: "System health", icon: Activity },
 ];
 
@@ -70,9 +74,11 @@ export function AdminNavigationProvider({ children }: { children: ReactNode }) {
 export function AdminShell({
   admin,
   children,
+  supportAgentOnly = false,
 }: {
   admin: Pick<User, "first_name" | "last_name" | "email">;
   children: ReactNode;
+  supportAgentOnly?: boolean;
 }) {
   const pathname = usePathname();
   const { collapsed, toggle } = useContext(AdminNavigationContext);
@@ -135,7 +141,7 @@ export function AdminShell({
             </Button>
           </div>
           <nav aria-label="Admin navigation" className="grid gap-1">
-            {navigation.map(({ href, label, icon: Icon }) => {
+            {navigation.filter(({ href }) => !supportAgentOnly || href === "/admin/support").map(({ href, label, icon: Icon }) => {
               const active =
                 pathname === href ||
                 (href !== "/admin" && pathname.startsWith(`${href}/`));

@@ -43,7 +43,7 @@ class ReviewOutboxPublisher:
     async def publish_pending(self) -> int:
         if self._connection is None or self._connection.is_closed:
             self._connection = await aio_pika.connect_robust(_rabbitmq_url(), timeout=5)
-        channel = await self._connection.channel(publisher_confirms=True)
+        channel = await self._connection.channel(publisher_confirms=True, on_return_raises=True)
         exchange = await channel.declare_exchange(
             settings.domain_event_exchange,
             aio_pika.ExchangeType.TOPIC,
@@ -75,6 +75,7 @@ class ReviewOutboxPublisher:
                                 ),
                                 routing_key=event.event_type,
                                 mandatory=True,
+                                timeout=5,
                             )
                         except Exception:
                             break

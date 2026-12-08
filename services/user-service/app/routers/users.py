@@ -20,6 +20,49 @@ internal_router = APIRouter(prefix="/internal/users", tags=["Internal Users"])
 admin_router = APIRouter(prefix="/admin/users", tags=["User Administration"])
 
 
+def require_service_token(token: str | None) -> None:
+    expected = settings.user_service_token.get_secret_value()
+    if not expected or token is None or not secrets.compare_digest(token, expected):
+        raise HTTPException(status_code=401, detail="Service authentication is required.")
+
+
+def configured_ids(raw: str) -> set[uuid.UUID]:
+    ids = set()
+    for item in raw.split(","):
+        try:
+            ids.add(uuid.UUID(item.strip()))
+        except ValueError:
+            continue
+    return ids
+
+
+@internal_router.get("/support-recipients", include_in_schema=False)
+async def support_recipients(
+    repository: UserRepo,
+    assigned_to: uuid.UUID | None = None,
+    exclude: uuid.UUID | None = None,
+    service_token: Annotated[str | None, Header(alias="X-Internal-Service-Token")] = None,
+) -> dict[str, list[uuid.UUID]]:
+    require_service_token(service_token)
+    admins = configured_ids(settings.admin_user_ids)
+    eligible = admins | configured_ids(settings.support_agent_user_ids)
+    active = await repository.active_ids(eligible)
+    if assigned_to in active:
+        recipients = {assigned_to}
+    else:
+        recipients = (admins & active) or active
+    return {"items": sorted(recipients - {exclude})}
+
+
+@internal_router.get("/inventory-recipients", include_in_schema=False)
+async def inventory_recipients(
+    repository: UserRepo,
+    service_token: Annotated[str | None, Header(alias="X-Internal-Service-Token")] = None,
+) -> dict[str, list[uuid.UUID]]:
+    require_service_token(service_token)
+    return {"items": sorted(await repository.active_ids(configured_ids(settings.admin_user_ids)))}
+
+
 @admin_router.get("", response_model=UserPage)
 async def list_customers(
     repository: UserRepo,
@@ -130,12 +173,10 @@ async def get_internal_contact(
         str | None,
         Header(alias="X-Internal-Service-Token"),
     ] = None,
+    active_only: bool = False,
 ) -> UserContactResponse:
-    expected = settings.user_service_token.get_secret_value()
-    if service_token is None or not secrets.compare_digest(service_token, expected):
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Service authentication is required.",
-        )
+    require_service_token(service_token)
     user = await service.get_by_id(user_id)
+    if active_only and not user.is_active:
+        raise HTTPException(status_code=404, detail="User not found.")
     return UserContactResponse.model_validate(user)

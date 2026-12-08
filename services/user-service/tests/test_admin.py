@@ -6,6 +6,33 @@ from app.config import settings
 from app.models import User
 from app.services.auth import create_access_token, create_refresh_token
 from jose import jwt
+from pydantic import SecretStr
+
+
+@pytest.mark.asyncio
+async def test_internal_support_directory_checks_active_roles(client, db_session, monkeypatch):
+    def account(name, active=True):
+        return User(id=uuid.uuid4(), email=f"{name}@example.test", hashed_password="unused",
+                    first_name=name, last_name="Test", is_active=active)
+
+    admin, agent, inactive, customer = (
+        account("Admin"), account("Agent"), account("Inactive", False), account("Customer"),
+    )
+    db_session.add_all([admin, agent, inactive, customer])
+    await db_session.flush()
+    monkeypatch.setattr(settings, "user_service_token", SecretStr("test-service-token"))
+    monkeypatch.setattr(settings, "admin_user_ids", f"{admin.id},{inactive.id},not-a-uuid")
+    monkeypatch.setattr(settings, "support_agent_user_ids", f"{agent.id},{admin.id}")
+    path = "/internal/users/support-recipients"
+    assert (await client.get(path)).status_code == 401
+    headers = {"X-Internal-Service-Token": "test-service-token"}
+    for assignment, expected in [(None, admin), (agent, agent), (customer, admin), (inactive, admin)]:
+        response = await client.get(path, headers=headers, params={"assigned_to": str(assignment.id)} if assignment else {})
+        assert response.status_code == 200
+        assert response.json() == {"items": [str(expected.id)]}
+    inventory_path = "/internal/users/inventory-recipients"
+    assert (await client.get(inventory_path)).status_code == 401
+    assert (await client.get(inventory_path, headers=headers)).json() == {"items": [str(admin.id)]}
 
 
 @pytest.mark.asyncio

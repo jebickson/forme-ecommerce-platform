@@ -1,3 +1,4 @@
+import os
 import uuid
 from collections.abc import AsyncIterator
 
@@ -9,7 +10,9 @@ from sqlalchemy.ext.asyncio import (
     create_async_engine,
 )
 from sqlalchemy.pool import StaticPool
+from sqlalchemy import text
 
+from app.config import settings
 from app.database import Base, get_db
 from app.dependencies import get_current_user_id
 from app.main import app
@@ -17,6 +20,25 @@ from app.main import app
 
 @pytest_asyncio.fixture
 async def db_session() -> AsyncIterator[AsyncSession]:
+    if os.getenv("SUPPORT_NOTIFICATION_POSTGRES_TEST") == "1":
+        engine = create_async_engine(settings.database_url)
+        try:
+            async with engine.connect() as connection:
+                transaction = await connection.begin()
+                try:
+                    schema = f"support_test_{uuid.uuid4().hex}"
+                    await connection.execute(text(f'CREATE SCHEMA "{schema}"'))
+                    await connection.execute(text(f'SET LOCAL search_path TO "{schema}"'))
+                    await connection.run_sync(Base.metadata.create_all)
+                    async with AsyncSession(
+                        bind=connection, expire_on_commit=False, join_transaction_mode="create_savepoint",
+                    ) as session:
+                        yield session
+                finally:
+                    await transaction.rollback()
+        finally:
+            await engine.dispose()
+        return
     engine = create_async_engine(
         "sqlite+aiosqlite://",
         connect_args={"check_same_thread": False},
@@ -61,6 +83,7 @@ async def notification_context(
                 bind=db_session.bind,
                 class_=AsyncSession,
                 expire_on_commit=False,
+                join_transaction_mode="create_savepoint",
             ),
             "user_id": user_id,
         }

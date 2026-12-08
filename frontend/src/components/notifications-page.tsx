@@ -44,11 +44,12 @@ export function NotificationsPage() {
   const queryClient = useQueryClient();
   const userQuery = useQuery(useCurrentUserQueryOptions());
   const user = userQuery.data;
-  const queryKey = ["notifications", user?.id] as const;
+  const queryKey = ["notifications", user?.id, "inbox"] as const;
   const notificationsQuery = useQuery({
     queryKey,
     queryFn: () => getNotifications(50),
     enabled: Boolean(user),
+    refetchInterval: 10_000,
     retry: false,
   });
   const markRead = useMutation({
@@ -70,6 +71,7 @@ export function NotificationsPage() {
           ),
         };
       });
+      void queryClient.invalidateQueries({ queryKey: ["notifications", user?.id, "bell"] });
     },
     onError: (error) => toast.error(error.message),
   });
@@ -185,8 +187,22 @@ export function NotificationsPage() {
           {notifications.map((notification) => {
             const orderId = notification.data.order_id;
             const productId = notification.data.product_id;
+            const isInventory = notification.event_type.startsWith("inventory.product.");
+            const inventoryHref = isInventory
+              ? notification.event_type === "inventory.product.back_in_stock.v1" && typeof productId === "string"
+                ? `/products/${encodeURIComponent(productId)}`
+                : "/admin/inventory"
+              : null;
+            const isSupport = notification.event_type.startsWith("support.ticket.");
+            const ticketId = notification.data.ticket_id;
+            const staffEvent = ["customer_reply", "new", "staff_reopened", "assigned", "urgent"].some(
+              (kind) => notification.event_type === `support.ticket.${kind}.v1`,
+            );
+            const supportHref = isSupport && typeof ticketId === "string"
+              ? `${staffEvent ? "/admin/support" : "/support"}?ticket=${encodeURIComponent(ticketId)}`
+              : null;
             const productHref = typeof productId === "string" ? `/products/${encodeURIComponent(productId)}#reviews` : null;
-            const destination = productHref ?? (typeof orderId === "string" ? `/orders/${encodeURIComponent(orderId)}` : null);
+            const destination = supportHref ?? inventoryHref ?? productHref ?? (typeof orderId === "string" ? `/orders/${encodeURIComponent(orderId)}` : null);
             return (
               <article
                 className={`rounded-[22px] border p-5 transition sm:p-6 ${
@@ -203,7 +219,7 @@ export function NotificationsPage() {
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-2">
                       <h2 className="font-medium">{notification.title}</h2>
-                      <Badge variant="outline">{eventLabels[notification.event_type] ?? "Update"}</Badge>
+                      <Badge variant="outline">{isSupport ? "Support" : isInventory ? "Inventory" : eventLabels[notification.event_type] ?? "Update"}</Badge>
                       {!notification.read_at && (
                         <span className="size-1.5 rounded-full bg-primary" aria-label="Unread" />
                       )}
@@ -226,7 +242,7 @@ export function NotificationsPage() {
                           size="sm"
                           variant="outline"
                         >
-                          {productHref ? "View reviews" : "View order"} <ArrowRight className="size-3.5" />
+                          {supportHref ? "View ticket" : inventoryHref ? (inventoryHref === "/admin/inventory" ? "View inventory" : "View product") : productHref ? "View reviews" : "View order"} <ArrowRight className="size-3.5" />
                         </Button>
                       )}
                       {!notification.read_at && (

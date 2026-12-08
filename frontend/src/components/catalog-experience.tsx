@@ -11,7 +11,7 @@ import { SectionHeading } from "@/components/section-heading";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
-import { getCategories, getProducts } from "@/lib/api";
+import { getCategories, getProducts, getSearchSuggestions } from "@/lib/api";
 import type { ProductFilters } from "@/lib/types";
 import { useIsClient } from "@/lib/use-is-client";
 
@@ -107,6 +107,12 @@ function CatalogExperienceContent() {
     queryFn: ({ signal }) => getProducts(filters, signal),
     enabled: isClient,
   });
+  const alternatives = useQuery({
+    queryKey: ["search-suggestions", "empty-results", query],
+    queryFn: ({ signal }) => getSearchSuggestions(query, signal),
+    enabled: isClient && query.trim().length >= 2 && results.data?.total === 0,
+    staleTime: 30_000,
+  });
   const paramsLabel = query ? `Results for “${query}”` : "The whole collection";
   const activeChips = [
     query ? ["q", `Search: ${query}`] : null,
@@ -183,13 +189,13 @@ function CatalogExperienceContent() {
             <span className="sr-only">Minimum customer rating</span>
             <select className="h-11 w-full rounded-xl border-0 bg-muted/55 px-3 text-sm" onChange={(event) => setRating(event.target.value)} value={rating}>
               <option value="">Any rating</option>
-              {[5, 4, 3, 2, 1].map((item) => <option key={item} value={item}>{item}+ stars</option>)}
+              {[5, 4, 3, 2, 1].map((item) => <option key={item} value={item}>{item}+ stars ({results.data?.facets?.ratings?.find((facet) => facet.rating === item)?.count ?? 0})</option>)}
             </select>
           </label>
           <label>
             <span className="sr-only">Availability</span>
             <select className="h-11 w-full rounded-xl border-0 bg-muted/55 px-3 text-sm" onChange={(event) => setStock(event.target.value)} value={stock}>
-              <option value="">Any availability</option><option value="in_stock">In stock</option><option value="out_of_stock">Out of stock</option>
+              <option value="">Any availability</option><option value="in_stock">In stock ({results.data?.facets?.availability?.in_stock ?? 0})</option><option value="out_of_stock">Out of stock ({results.data?.facets?.availability?.out_of_stock ?? 0})</option>
             </select>
           </label>
           <label>
@@ -199,7 +205,7 @@ function CatalogExperienceContent() {
             </select>
           </label>
           <label className="flex items-center gap-2 px-2 text-sm">
-            <input checked={saleOnly} onChange={(event) => setSaleOnly(event.target.checked)} type="checkbox" /> On sale
+            <input checked={saleOnly} onChange={(event) => setSaleOnly(event.target.checked)} type="checkbox" /> On sale ({results.data?.facets?.discounted ?? 0})
           </label>
           <label>
             <span className="sr-only">Product attributes, key:value</span>
@@ -289,6 +295,13 @@ function CatalogExperienceContent() {
         emptyTitle="No products match those filters"
         filters={filters}
       />
+      {results.data?.total === 0 && (alternatives.data?.trending.length || alternatives.data?.products.length) ? (
+        <section aria-label="Search suggestions" className="mt-8 rounded-2xl border border-border bg-card p-5">
+          <h2 className="font-heading text-xl">Try one of these</h2>
+          {alternatives.data.trending.length > 0 && <div className="mt-3 flex flex-wrap gap-2">{alternatives.data.trending.map((item) => <button className="rounded-full border border-border px-3 py-1.5 text-xs hover:border-primary" key={item.query} onClick={() => router.push(`/products?q=${encodeURIComponent(item.query)}`)} type="button">{item.query}</button>)}</div>}
+          {alternatives.data.products.length > 0 && <div className="mt-3 flex flex-wrap gap-2">{alternatives.data.products.map((item) => <button className="rounded-full bg-muted px-3 py-1.5 text-xs hover:text-primary" key={item.id} onClick={() => router.push(`/products/${item.id}`)} type="button">{item.name}</button>)}</div>}
+        </section>
+      ) : null}
 
       <CatalogPagination
         currentPage={currentPage}

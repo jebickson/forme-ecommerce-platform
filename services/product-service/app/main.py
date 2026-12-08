@@ -10,8 +10,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import settings
 from app.database import engine, get_db
-from app.routers import categories, inventory, products, reviews, recommendations, search
+from app.routers import categories, inventory, products, reviews, recommendations, search, stock_alerts
 from app.review_outbox import ReviewOutboxPublisher
+from app.services.inventory import inventory_expiry_loop
 from redis.asyncio import Redis
 
 logger = logging.getLogger(__name__)
@@ -27,13 +28,15 @@ async def lifespan(app: FastAPI):
         max_connections=10,
     )
     publisher = ReviewOutboxPublisher()
-    task = asyncio.create_task(publisher.run())
+    tasks = [asyncio.create_task(publisher.run()), asyncio.create_task(inventory_expiry_loop())]
     try:
         yield
     finally:
-        task.cancel()
-        with suppress(asyncio.CancelledError):
-            await task
+        for task in tasks:
+            task.cancel()
+        for task in tasks:
+            with suppress(asyncio.CancelledError):
+                await task
         await publisher.close()
         await app.state.recommendation_cache.aclose()
         await engine.dispose()
@@ -53,6 +56,8 @@ app.include_router(search.admin_router)
 app.include_router(search.internal_router)
 app.include_router(categories.router)
 app.include_router(inventory.router)
+app.include_router(inventory.admin_router)
+app.include_router(stock_alerts.router)
 app.include_router(reviews.router)
 app.include_router(recommendations.router)
 app.include_router(recommendations.admin_router)

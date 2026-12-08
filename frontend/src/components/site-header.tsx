@@ -47,10 +47,10 @@ export function SiteHeader() {
     adminSession.data.access === "admin" && adminSession.data.user.id === user?.id;
   const { itemCount } = useCart();
   const { data: notifications } = useQuery({
-    queryKey: ["notifications", user?.id],
+    queryKey: ["notifications", user?.id, "bell"],
     queryFn: () => getNotifications(1),
     enabled: Boolean(user),
-    staleTime: 30_000,
+    refetchInterval: 10_000,
     retry: false,
   });
 

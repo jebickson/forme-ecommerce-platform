@@ -12,6 +12,7 @@ import { RecommendationShelf } from "@/components/recommendation-shelf";
 import { FrequentlyBoughtTogether } from "@/components/frequently-bought-together";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import { getStockStatus, StockAlertButton, StockBadge } from "@/components/stock-availability";
 import { ApiError, apiFetch, useCurrentUserQueryOptions } from "@/lib/api";
 import { formatPrice } from "@/lib/format";
 import type { Category, Product } from "@/lib/types";
@@ -27,6 +28,7 @@ export function ProductExperience({ productId }: { productId: string }) {
     queryFn: () => apiFetch<Product>(`/api/products/${encodeURIComponent(productId)}`),
     retry: false,
     enabled: isClient,
+    refetchInterval: 15_000,
   });
   const user = useQuery(useCurrentUserQueryOptions());
   const category = useQuery({
@@ -40,7 +42,7 @@ export function ProductExperience({ productId }: { productId: string }) {
   });
   const [selectedImage, setSelectedImage] = useState(0);
   const [imageFailed, setImageFailed] = useState(false);
-  const { addItem, isAdding } = useCart();
+  const { addItem, isAdding, items } = useCart();
 
   useEffect(() => {
     if (product.data?.id && user.data?.id) {
@@ -89,7 +91,9 @@ export function ProductExperience({ productId }: { productId: string }) {
 
   const item = product.data;
   const imageUrl = item.image_urls[selectedImage];
-  const inStock = item.stock_quantity > 0;
+  const inStock = getStockStatus(item) !== "out_of_stock";
+  const inBag = items.find((line) => line.product.id === item.id)?.quantity ?? 0;
+  const atLimit = inBag >= item.stock_quantity;
   const addToBag = async () => {
     try {
       if (!await addItem(item)) return;
@@ -176,21 +180,23 @@ export function ProductExperience({ productId }: { productId: string }) {
               {item.description || "A considered piece, selected to bring lasting function and quiet character to your everyday."}
             </p>
             <div className="mt-7 flex items-center gap-2 text-sm">
-              <span className={`size-2 rounded-full ${inStock ? "bg-emerald-600" : "bg-muted-foreground"}`} />
-              {inStock ? (
+              <StockBadge product={item} />
+              {inStock && (
                 <span><strong className="font-medium">{item.stock_quantity}</strong> available</span>
-              ) : (
-                <span className="text-muted-foreground">Currently unavailable</span>
               )}
             </div>
-            <Button
-              className="mt-5 h-12 w-full rounded-full sm:w-auto sm:min-w-56"
-              disabled={!inStock || isAdding}
-              onClick={() => void addToBag()}
-            >
-              <Plus className="size-4" />
-              {inStock ? "Add to your bag" : "Out of stock"}
-            </Button>
+            {inStock ? (
+              <Button
+                className="mt-5 h-12 w-full rounded-full sm:w-auto sm:min-w-56"
+                disabled={atLimit || isAdding}
+                onClick={() => void addToBag()}
+              >
+                <Plus className="size-4" />
+                {atLimit ? "All available stock is in your bag" : "Add to your bag"}
+              </Button>
+            ) : (
+              <StockAlertButton className="mt-5 h-12 w-full rounded-full sm:w-auto sm:min-w-56" product={item} />
+            )}
             <div className="mt-8 grid grid-cols-2 gap-3">
               <div className="rounded-2xl bg-muted/55 p-4">
                 <p className="text-xs font-medium">Made for everyday</p>

@@ -54,6 +54,13 @@ class UserRepository:
         )
         return result.scalar_one_or_none()
 
+    async def active_ids(self, user_ids: set[uuid.UUID]) -> set[uuid.UUID]:
+        if not user_ids:
+            return set()
+        return set(await self.session.scalars(
+            select(User.id).where(User.id.in_(user_ids), User.is_active.is_(True))
+        ))
+
     async def list_users(
         self,
         *,

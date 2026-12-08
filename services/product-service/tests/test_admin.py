@@ -44,7 +44,7 @@ async def test_admin_product_and_category_changes_are_authorized_and_audited(
     )
     assert stale.status_code == 409
     updated = await client.patch(
-        product_path, json={"stock_quantity": 8, "expected_stock_quantity": 2},
+        product_path, json={"stock_quantity": 8, "expected_stock_quantity": 2, "stock_adjustment_reason": "Counted incoming stock"},
         headers=auth_headers,
     )
     assert updated.status_code == 200

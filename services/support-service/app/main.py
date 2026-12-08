@@ -1,0 +1,33 @@
+import asyncio
+from contextlib import asynccontextmanager, suppress
+from fastapi import FastAPI, HTTPException
+from fastapi.middleware.cors import CORSMiddleware
+from sqlalchemy import text
+from app.config import settings
+from app.database import engine, get_db
+from app.outbox import SupportOutboxPublisher
+from app.realtime import redis
+from app.routers import admin, router
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    publisher = SupportOutboxPublisher()
+    task = asyncio.create_task(publisher.run())
+    try: yield
+    finally:
+        task.cancel()
+        with suppress(asyncio.CancelledError): await task
+        await publisher.close(); await redis.aclose(); await engine.dispose()
+
+app = FastAPI(title="JebicksonShop Support Service", version="1.0.0", lifespan=lifespan)
+app.add_middleware(CORSMiddleware, allow_origins=[item.strip() for item in settings.allowed_origins.split(",") if item.strip()], allow_credentials=True, allow_methods=["GET", "POST", "PATCH"], allow_headers=["Authorization", "Content-Type"])
+app.include_router(router)
+app.include_router(admin)
+
+@app.get("/health")
+async def health():
+    try:
+        async with engine.connect() as connection: await connection.execute(text("SELECT 1"))
+        await redis.ping()
+        return {"status": "ok", "service": settings.app_name, "database": "ok", "redis": "ok"}
+    except Exception as error: raise HTTPException(503, "Support dependencies are unavailable.") from error

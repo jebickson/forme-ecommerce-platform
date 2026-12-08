@@ -1,0 +1,6 @@
+services:
+  postgres-products:
+    ports: !reset []
+  product-service:
+    image: ecommerce-platform-product-service:latest
+    ports: !override ["127.0.0.1:18102:8002"]

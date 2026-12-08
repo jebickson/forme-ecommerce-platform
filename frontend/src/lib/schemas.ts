@@ -59,6 +59,8 @@ export const productFormSchema = z.object({
   sku: z.string().trim().min(1).max(64),
   price: z.number().finite().min(0).max(99_999_999.99),
   compare_at_price: z.number().finite().min(0).max(99_999_999.99).nullable(),
+  is_active: z.boolean(),
+  is_published: z.boolean(),
   stock_quantity: z.number().int().min(0),
   category_id: z.string(),
   image_url: z
@@ -81,6 +83,8 @@ export const productCreateSchema = z.object({
   sku: z.string().trim().min(1).max(64),
   price: z.number().finite().min(0).max(99_999_999.99),
   compare_at_price: z.number().finite().min(0).max(99_999_999.99).nullable().optional(),
+  is_active: z.boolean().default(true),
+  is_published: z.boolean().default(true),
   stock_quantity: z.number().int().min(0),
   category_id: z.uuid().nullable(),
   image_urls: z.array(safeImageUrl).max(20),

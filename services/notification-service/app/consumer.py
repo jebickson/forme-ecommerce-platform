@@ -1,5 +1,7 @@
 import asyncio
 import logging
+import traceback
+from uuid import uuid5
 
 import aio_pika
 from aio_pika.abc import AbstractIncomingMessage, AbstractRobustConnection
@@ -9,11 +11,15 @@ from app.clients import UserContactClient
 from app.config import rabbitmq_url, settings
 from app.database import AsyncSessionLocal
 from app.email import BrevoEmailSender, EmailSender, ResendEmailSender
-from app.schemas import DomainEvent, UserContact
+from app.schemas import BACK_IN_STOCK_EVENT, INVENTORY_ADMIN_EVENTS, DomainEvent, InventoryAdminEvent, STAFF_SUPPORT_EVENTS
 from app.services import NotificationService
 from app.security_email import SECURITY_EVENTS, SecurityEmailEvent, send_security_email
 
 logger = logging.getLogger(__name__)
+
+
+class InvalidEventMetadata(ValueError):
+    pass
 
 
 class NotificationEventConsumer:
@@ -26,6 +32,8 @@ class NotificationEventConsumer:
     ) -> None:
         self._connection: AbstractRobustConnection | None = None
         self._channel = None
+        self._retry_exchange = None
+        self._dead_letter_exchange = None
         self._contacts = contacts
         self._email_sender = email_sender
         self._resend_sender = resend_sender
@@ -52,19 +60,31 @@ class NotificationEventConsumer:
 
     async def _consume(self) -> None:
         self._connection = await aio_pika.connect_robust(rabbitmq_url(), timeout=5)
-        self._channel = await self._connection.channel(publisher_confirms=True)
+        self._channel = await self._connection.channel(publisher_confirms=True, on_return_raises=True)
         await self._channel.set_qos(prefetch_count=1)
         exchange = await self._channel.declare_exchange(
             settings.domain_event_exchange,
             aio_pika.ExchangeType.TOPIC,
             durable=True,
         )
+        retry_exchange = await self._channel.declare_exchange(
+            f"{settings.retry_queue}.exchange",
+            aio_pika.ExchangeType.DIRECT,
+            durable=True,
+        )
+        dead_letter_exchange = await self._channel.declare_exchange(
+            f"{settings.dead_letter_queue}.exchange",
+            aio_pika.ExchangeType.DIRECT,
+            durable=True,
+        )
+        self._retry_exchange = retry_exchange
+        self._dead_letter_exchange = dead_letter_exchange
         queue = await self._channel.declare_queue(
             settings.notification_queue,
             durable=True,
         )
         await queue.bind(exchange, routing_key="#")
-        await self._channel.declare_queue(
+        retry_queue = await self._channel.declare_queue(
             settings.retry_queue,
             durable=True,
             arguments={
@@ -73,10 +93,12 @@ class NotificationEventConsumer:
                 "x-dead-letter-routing-key": "notification.retry",
             },
         )
-        await self._channel.declare_queue(
+        await retry_queue.bind(retry_exchange, routing_key=settings.retry_queue)
+        dead_letter_queue = await self._channel.declare_queue(
             settings.dead_letter_queue,
             durable=True,
         )
+        await dead_letter_queue.bind(dead_letter_exchange, routing_key=settings.dead_letter_queue)
         await queue.consume(self._process_message, no_ack=False)
         await asyncio.Future()
 
@@ -85,44 +107,53 @@ class NotificationEventConsumer:
             if message.type in SECURITY_EVENTS:
                 event = SecurityEmailEvent.model_validate_json(message.body)
                 if message.message_id != str(event.event_id) or message.type != event.event_type:
-                    raise ValueError("Security event metadata does not match its payload.")
+                    raise InvalidEventMetadata("Security event metadata does not match its payload.")
                 async with AsyncSessionLocal() as session:
                     await send_security_email(session, event, self._contacts, self._brevo_sender)
                     await session.commit()
                 await message.ack()
                 return
-            event = DomainEvent.model_validate_json(message.body)
-            if message.message_id != str(event.event_id):
-                raise ValueError("Message ID does not match the event ID.")
-            contact: UserContact | None
-            if event.email:
-                contact = None
+            inventory_alert = message.type in INVENTORY_ADMIN_EVENTS
+            schema = InventoryAdminEvent if inventory_alert else DomainEvent
+            event = schema.model_validate_json(message.body)
+            if message.message_id != str(event.event_id) or (message.type and message.type != event.event_type):
+                raise InvalidEventMetadata("AMQP message metadata does not match the payload.")
+            if isinstance(event, InventoryAdminEvent):
+                for user in sorted(await self._contacts.inventory_recipients()):
+                    item = event.model_dump()
+                    item.update(user_id=user, event_id=uuid5(event.event_id, str(user)))
+                    await self._deliver(DomainEvent.model_validate(item))
             else:
-                contact = await self._contacts.get_contact(event.user_id)
-            async with AsyncSessionLocal() as session:
-                await NotificationService(session).consume_event(
-                    event,
-                    contact,
-                    self._email_sender,
-                    self._resend_sender,
-                    self._brevo_sender,
-                )
-                await session.commit()
+                if event.event_type in INVENTORY_ADMIN_EVENTS:
+                    raise InvalidEventMetadata("Inventory alert requires its event type in the envelope.")
+                if event.event_type == BACK_IN_STOCK_EVENT and (
+                    not event.product_id or not event.product_name or not event.available_quantity
+                ):
+                    raise InvalidEventMetadata("Back-in-stock event is missing product availability.")
+                await self._deliver(event)
         except asyncio.CancelledError:
             raise
-        except ValidationError as error:
+        except (ValidationError, InvalidEventMetadata) as error:
             logger.warning(
-                "A malformed notification event was sent to the dead-letter queue."
+                "Malformed notification event (%s) will be dead-lettered.",
+                type(error).__name__,
             )
-            await self._republish(message, settings.dead_letter_queue, error)
+            try:
+                await self._republish(message, settings.dead_letter_queue, error)
+            except Exception:
+                await message.nack(requeue=True)
+                return
             await message.ack()
             return
         except Exception as error:  # noqa: BLE001 - retry transient event dependencies
-            retries = int((message.headers or {}).get("x-forme-retry-count", 0))
+            count = (message.headers or {}).get("x-forme-retry-count", 0)
+            retries = max(0, count) if isinstance(count, int) else 0
             destination = self.retry_destination(retries)
             logger.warning(
-                "Notification event processing failed (%s).",
+                "Notification event processing failed (%s), retry %s, stack %s.",
                 type(error).__name__,
+                retries,
+                " > ".join(f"{frame.name}:{frame.lineno}" for frame in traceback.extract_tb(error.__traceback__)),
             )
             try:
                 await self._republish(
@@ -139,6 +170,36 @@ class NotificationEventConsumer:
             await message.ack()
             return
         await message.ack()
+
+    async def _deliver(self, event: DomainEvent) -> None:
+        events = [event]
+        support = event.event_type.startswith("support.ticket.")
+        staff = event.event_type in STAFF_SUPPORT_EVENTS
+        if staff and event.support_staff:
+            recipients = await self._contacts.support_recipients(event.assigned_to, event.user_id)
+            if event.event_type == "support.ticket.assigned.v1":
+                recipients &= {event.assigned_to}
+            events = [event.model_copy(update={"user_id": user, "event_id": uuid5(event.event_id, str(user))})
+                      for user in sorted(recipients)]
+        elif staff:
+            # Legacy customer-reply events already specify one staff recipient.
+            recipients = await self._contacts.support_recipients(event.user_id)
+            if event.user_id not in recipients:
+                return
+        for item in events:
+            if item.event_type == BACK_IN_STOCK_EVENT:
+                contact = await self._contacts.get_contact(item.user_id, active_only=True)
+                if contact is None:
+                    continue
+            elif staff or item.event_type in INVENTORY_ADMIN_EVENTS or (item.email and not support):
+                contact = None
+            else:
+                contact = await self._contacts.get_contact(item.user_id)
+            async with AsyncSessionLocal() as session:
+                await NotificationService(session).consume_event(
+                    item, contact, self._email_sender, self._resend_sender, self._brevo_sender,
+                )
+                await session.commit()
 
     @staticmethod
     def retry_destination(retries: int) -> str:
@@ -162,7 +223,17 @@ class NotificationEventConsumer:
         if retry_count is not None:
             headers["x-forme-retry-count"] = retry_count
         headers["x-forme-last-error"] = type(error).__name__
-        await self._channel.default_exchange.publish(
+        if destination == settings.retry_queue:
+            exchange = self._retry_exchange
+            routing_key = settings.retry_queue
+        elif destination == settings.dead_letter_queue:
+            exchange = self._dead_letter_exchange
+            routing_key = settings.dead_letter_queue
+        else:
+            raise ValueError("Unsupported notification retry destination.")
+        if exchange is None:
+            raise RuntimeError("Notification retry exchange is unavailable.")
+        await exchange.publish(
             aio_pika.Message(
                 body=message.body,
                 content_type=message.content_type or "application/json",
@@ -171,7 +242,7 @@ class NotificationEventConsumer:
                 type=message.type,
                 headers=headers,
             ),
-            routing_key=destination,
+            routing_key=routing_key,
             mandatory=True,
         )
 

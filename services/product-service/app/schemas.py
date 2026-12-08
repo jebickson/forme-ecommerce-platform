@@ -71,7 +71,10 @@ class ProductCreate(InputModel):
     sku: ProductSku
     price: Decimal = Field(ge=0, max_digits=10, decimal_places=2)
     compare_at_price: Decimal | None = Field(default=None, ge=0, max_digits=10, decimal_places=2)
+    is_active: bool = True
+    is_published: bool = True
     stock_quantity: int = Field(default=0, ge=0, le=2_147_483_647)
+    low_stock_threshold: int = Field(default=5, ge=0, le=2_147_483_647)
     category_id: uuid.UUID | None = None
     image_urls: list[HttpUrl] = Field(default_factory=list, max_length=20)
     tags: list[str] = Field(default_factory=list, max_length=30)
@@ -113,8 +116,11 @@ class ProductUpdate(InputModel):
         decimal_places=2,
     )
     compare_at_price: Decimal | None = Field(default=None, ge=0, max_digits=10, decimal_places=2)
+    is_active: bool | None = None
+    is_published: bool | None = None
     stock_quantity: int | None = Field(default=None, ge=0, le=2_147_483_647)
     expected_stock_quantity: int | None = Field(default=None, ge=0, le=2_147_483_647)
+    stock_adjustment_reason: str | None = Field(default=None, max_length=300)
     category_id: uuid.UUID | None = None
     image_urls: list[HttpUrl] | None = Field(default=None, max_length=20)
     tags: list[str] | None = Field(default=None, max_length=30)
@@ -160,6 +166,8 @@ class ProductUpdate(InputModel):
                 "image_urls",
                 "tags",
                 "attributes",
+                "is_active",
+                "is_published",
             }
             if any(value.get(field) is None for field in non_nullable & value.keys()):
                 raise ValueError("Non-nullable fields cannot be null")
@@ -174,7 +182,10 @@ class ProductResponse(BaseModel):
     sku: str
     price: Decimal
     compare_at_price: Decimal | None = None
+    is_active: bool = True
+    is_published: bool = True
     stock_quantity: int
+    low_stock_threshold: int = 5
     image_urls: list[HttpUrl]
     tags: list[str]
     attributes: dict[str, str]

@@ -3,10 +3,11 @@ from typing import Annotated
 
 from fastapi import APIRouter, HTTPException, Query, Request, status
 from pydantic import BaseModel, Field
-from sqlalchemy import func, select
+from sqlalchemy import Text, cast, func, or_, select
+from sqlalchemy.dialects.postgresql import insert as pg_insert
 
 from app.dependencies import AdminUser, CatalogServiceDep, InternalService
-from app.models import Product, SearchEvent, SearchPromotion, SearchSynonym
+from app.models import Category, Product, SearchEvent, SearchPromotion, SearchSynonym
 from app.search import normalize_query
 
 router = APIRouter(prefix="/search", tags=["Search"])
@@ -66,9 +67,17 @@ async def suggestions(
             pass
     session = service.session
     pattern = f"%{value}%"
+    matches = or_(
+        Product.name.ilike(pattern), Product.description.ilike(pattern), Product.sku.ilike(pattern),
+        cast(Product.tags, Text).ilike(pattern), cast(Product.attributes, Text).ilike(pattern),
+        Category.name.ilike(pattern), Category.description.ilike(pattern),
+    )
+    if session.bind is not None and session.bind.dialect.name == "postgresql":
+        matches = or_(matches, Product.name.op("%") (value))
     rows = (await session.execute(
         select(Product.id, Product.name, Product.price, Product.image_urls)
-        .where(Product.name.ilike(pattern) | Product.description.ilike(pattern) | Product.sku.ilike(pattern))
+        .join(Category, Product.category_id == Category.id, isouter=True)
+        .where(Product.is_active.is_(True), Product.is_published.is_(True), matches)
         .order_by(Product.name.asc()).limit(6)
     )).all()
     trending_rows = (await session.execute(
@@ -110,9 +119,12 @@ async def record_conversion(payload: SearchConversion, service: CatalogServiceDe
     query = normalize_query(payload.query).casefold()
     if not query:
         raise HTTPException(status_code=422, detail="Search query is required.")
-    existing = await service.session.scalar(select(SearchEvent.id).where(SearchEvent.event_type == "conversion", SearchEvent.order_id == payload.order_id))
-    if existing is None:
-        service.session.add(SearchEvent(normalized_query=query, event_type="conversion", product_id=payload.product_id, order_id=payload.order_id))
+    await service.session.execute(
+        pg_insert(SearchEvent).values(
+            id=uuid.uuid4(), normalized_query=query, event_type="conversion",
+            product_id=payload.product_id, order_id=payload.order_id,
+        ).on_conflict_do_nothing(index_elements=["order_id"])
+    )
     await service.session.flush()
 
 
@@ -160,14 +172,12 @@ async def save_synonym(payload: SynonymInput, service: CatalogServiceDep, _admin
     normalized = list(dict.fromkeys(" ".join(item.split()).casefold() for item in payload.synonyms if item.strip()))
     if not term or not normalized or any(len(item) > 120 for item in normalized):
         raise HTTPException(status_code=422, detail="Enter a term and at least one valid synonym.")
-    row = await service.session.scalar(select(SearchSynonym).where(SearchSynonym.term == term))
-    if row is None:
-        row = SearchSynonym(term=term, synonyms=normalized)
-        service.session.add(row)
-    else:
-        row.synonyms = normalized
+    await service.session.execute(
+        pg_insert(SearchSynonym).values(id=uuid.uuid4(), term=term, synonyms=normalized)
+        .on_conflict_do_update(index_elements=["term"], set_={"synonyms": normalized, "updated_at": func.now()})
+    )
     await service.session.flush()
-    return {"term": row.term, "synonyms": row.synonyms}
+    return {"term": term, "synonyms": normalized}
 
 
 @admin_router.delete("/synonyms/{term}", status_code=204)
@@ -181,11 +191,10 @@ async def delete_synonym(term: str, service: CatalogServiceDep, _admin: AdminUse
 async def promote_product(product_id: uuid.UUID, service: CatalogServiceDep, _admin: AdminUser) -> None:
     if await service.repository.get_product(product_id) is None:
         raise HTTPException(status_code=404, detail="Product not found.")
-    row = await service.session.get(SearchPromotion, product_id)
-    if row is None:
-        service.session.add(SearchPromotion(product_id=product_id, active=True))
-    else:
-        row.active = True
+    await service.session.execute(
+        pg_insert(SearchPromotion).values(product_id=product_id, active=True)
+        .on_conflict_do_update(index_elements=["product_id"], set_={"active": True})
+    )
     await service.session.flush()
 
 

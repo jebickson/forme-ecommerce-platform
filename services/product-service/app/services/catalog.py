@@ -6,14 +6,17 @@ from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.inventory_movements import record_stock_movement
 from app.models import AdminAuditLog, Category, InventoryReservation, Product
 from app.repositories.catalog import CatalogRepository
 from app.schemas import CategoryCreate, CategoryUpdate, ProductCreate, ProductUpdate
+from app.search import invalidate_search_suggestions
 
 
 class CatalogService:
-    def __init__(self, session: AsyncSession) -> None:
+    def __init__(self, session: AsyncSession, search_cache=None) -> None:
         self.session = session
+        self.search_cache = search_cache
         self.repository = CatalogRepository(session)
 
     async def list_categories(self) -> list[Category]:
@@ -32,6 +35,7 @@ class CatalogService:
         category = Category(**values)
         await self.repository.add_category(category)
         await self._flush_or_conflict("Category name already exists")
+        await invalidate_search_suggestions(self.search_cache)
         return category
 
     async def update_category(
@@ -51,6 +55,7 @@ class CatalogService:
             setattr(category, field, value)
         await self._flush_or_conflict("Category name already exists")
         await self.session.refresh(category)
+        await invalidate_search_suggestions(self.search_cache)
         return category
 
     async def delete_category(self, category_id: uuid.UUID) -> None:
@@ -62,6 +67,7 @@ class CatalogService:
             )
         await self.session.delete(category)
         await self._flush_or_conflict("Category could not be deleted")
+        await invalidate_search_suggestions(self.search_cache)
 
     async def list_products(
         self,
@@ -88,7 +94,7 @@ class CatalogService:
             raise HTTPException(status_code=404, detail="Product not found")
         return product
 
-    async def create_product(self, data: ProductCreate) -> Product:
+    async def create_product(self, data: ProductCreate, actor_id: uuid.UUID | None = None) -> Product:
         await self._validate_category(data.category_id)
         if data.compare_at_price is not None and data.compare_at_price < data.price:
             raise HTTPException(status_code=422, detail="Original price must be greater than or equal to the current price.")
@@ -97,16 +103,22 @@ class CatalogService:
         product = Product(**values)
         await self.repository.add_product(product)
         await self._flush_or_conflict("A product with this SKU already exists")
+        await record_stock_movement(self.session, product, 0, "opening_balance", "Initial product stock", actor_id=actor_id)
+        await invalidate_search_suggestions(self.search_cache)
         return product
 
     async def update_product(
         self,
         product_id: uuid.UUID,
         data: ProductUpdate,
+        actor_id: uuid.UUID | None = None,
     ) -> Product:
         product = await self._lock_product(product_id)
         values = data.model_dump(exclude_unset=True)
         expected_stock = values.pop("expected_stock_quantity", None)
+        stock_reason = (values.pop("stock_adjustment_reason", None) or "").strip()
+        before = product.stock_quantity
+        was_visible = product.is_active and product.is_published
         if expected_stock is not None and product.stock_quantity != expected_stock:
             raise HTTPException(
                 status_code=409,
@@ -116,12 +128,21 @@ class CatalogService:
             await self._validate_category(data.category_id)
         if "image_urls" in values and data.image_urls is not None:
             values["image_urls"] = [str(url) for url in data.image_urls]
+        if values.get("stock_quantity", before) != before and len(stock_reason) < 4:
+            raise HTTPException(status_code=422, detail="A reason is required for a stock adjustment.")
         for field, value in values.items():
             setattr(product, field, value)
         if product.compare_at_price is not None and product.compare_at_price < product.price:
             raise HTTPException(status_code=422, detail="Original price must be greater than or equal to the current price.")
         await self._flush_or_conflict("A product with this SKU already exists")
+        if product.stock_quantity != before:
+            await record_stock_movement(self.session, product, before, "adjusted", stock_reason, actor_id=actor_id)
+        elif not was_visible and product.is_active and product.is_published and product.stock_quantity:
+            from app.stock_alerts import queue_stock_alerts
+
+            await queue_stock_alerts(self.session, product, 0)
         await self.session.refresh(product)
+        await invalidate_search_suggestions(self.search_cache)
         return product
 
     async def delete_product(self, product_id: uuid.UUID) -> None:
@@ -138,6 +159,7 @@ class CatalogService:
             raise HTTPException(status_code=409, detail="Product has active stock reservations")
         await self.session.delete(product)
         await self._flush_or_conflict("Product could not be deleted")
+        await invalidate_search_suggestions(self.search_cache)
 
     async def record_admin_action(
         self,

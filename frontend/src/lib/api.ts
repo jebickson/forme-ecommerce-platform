@@ -49,11 +49,24 @@ export async function apiFetch<T>(
 
   const body = response.status === 204 ? null : await response.json().catch(() => null);
   if (!response.ok) {
+    const validationErrors = Array.isArray(body?.detail)
+      ? (body.detail as { loc?: unknown[]; msg?: unknown }[])
+          .map((issue) => {
+            const field = typeof issue.loc?.at(-1) === "string" ? issue.loc.at(-1) as string : "request";
+            const label = ({ category: "Topic", subject: "Subject", message: "Message", order_id: "Linked order" } as Record<string, string>)[field] ?? "Request";
+            const message = typeof issue.msg === "string" ? issue.msg : "is invalid";
+            return `${label}: ${message}`;
+          })
+          .slice(0, 3)
+          .join(". ")
+      : null;
     const detail =
       typeof body?.detail === "string"
         ? body.detail
         : typeof body?.message === "string"
           ? body.message
+        : validationErrors
+          ? `Please check the submitted details. ${validationErrors}.`
           : path.startsWith("/api/cart")
             ? (response.status === 422
               ? "The cart could not accept that product or quantity."
