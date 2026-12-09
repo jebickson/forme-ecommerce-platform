@@ -8,7 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.clients import UserContactClient
 from app.config import settings
-from app.email import BrevoEmailSender, build_email_content
+from app.email import BrevoEmailSender, EmailSender, build_email_content
 from app.models import SecurityEmailReceipt
 
 SECURITY_EVENTS = {"account.password_reset_requested.v1", "account.password_changed.v1"}
@@ -29,7 +29,7 @@ class ResetDelivery(BaseModel):
 
 async def send_security_email(
     session: AsyncSession, event: SecurityEmailEvent,
-    contacts: UserContactClient, sender: BrevoEmailSender,
+    contacts: UserContactClient, sender: BrevoEmailSender | EmailSender,
 ) -> None:
     try:
         async with session.begin_nested():

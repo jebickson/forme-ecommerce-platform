@@ -15,7 +15,7 @@ services:
       POSTGRES_USER: ${POSTGRES_USER:-postgres}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
     ports:
-      - "${SHOP_BIND_IP:-127.0.0.1}:5432:5432"
+      - "${SHOP_BIND_IP:-127.0.0.1}:${SHOP_USER_POSTGRES_PORT:-5432}:5432"
     volumes:
       - postgres_users_data:/var/lib/postgresql/data
     healthcheck:
@@ -193,6 +193,8 @@ services:
       - "${SHOP_BIND_IP:-127.0.0.1}:8001:8001"
     environment:
       PASSWORD_RESET_SIGNING_KEY: ${PASSWORD_RESET_SIGNING_KEY:-}
+      ADMIN_MFA_KEY: ${ADMIN_MFA_KEY:-}
+      ALLOWED_ORIGINS: ${USER_ALLOWED_ORIGINS:-http://localhost:3000,http://127.0.0.1:3000}
       PASSWORD_RESET_MAIL_TOKEN: ${PASSWORD_RESET_MAIL_TOKEN:-}
       DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres}@postgres-users:5432/users_db
       REDIS_URL: "${REDIS_URL_BASE:-redis://redis:6379}"

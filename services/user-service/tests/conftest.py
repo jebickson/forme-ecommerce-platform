@@ -1,12 +1,14 @@
+from collections import Counter
+
 import pytest
 import pytest_asyncio
 from httpx import ASGITransport, AsyncClient
-from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
+from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 from sqlalchemy.pool import NullPool
 from testcontainers.postgres import PostgresContainer
 
 from app.database import Base
-from app.dependencies import get_db
+from app.dependencies import get_db, get_redis
 from app.main import app
 
 
@@ -23,7 +25,7 @@ def db_url(postgres_container):
     )
 
 
-@pytest_asyncio.fixture(scope="session")
+@pytest_asyncio.fixture(scope="session", loop_scope="session")
 async def db_engine(db_url):
     engine = create_async_engine(db_url, poolclass=NullPool)
     async with engine.begin() as conn:
@@ -36,15 +38,16 @@ async def db_engine(db_url):
 
 @pytest_asyncio.fixture(scope="function")
 async def db_session(db_engine):
-    async_session = async_sessionmaker(
-        bind=db_engine,
-        class_=AsyncSession,
-        expire_on_commit=False,
-        autoflush=False,
-    )
-    async with async_session() as session:
-        yield session
-        await session.rollback()
+    async with db_engine.connect() as connection:
+        transaction = await connection.begin()
+        try:
+            async with AsyncSession(
+                bind=connection, expire_on_commit=False, autoflush=False,
+                join_transaction_mode="create_savepoint",
+            ) as session:
+                yield session
+        finally:
+            await transaction.rollback()
 
 
 @pytest_asyncio.fixture(scope="function")
@@ -53,6 +56,16 @@ async def client(db_session: AsyncSession):
         yield db_session
 
     app.dependency_overrides[get_db] = override_get_db
+    class Counters:
+        def __init__(self):
+            self.values = Counter()
+
+        async def eval(self, _script, _key_count, key, _seconds):
+            self.values[key] += 1
+            return self.values[key]
+
+    counters = Counters()
+    app.dependency_overrides[get_redis] = lambda: counters
     async with AsyncClient(
         transport=ASGITransport(app=app),
         base_url="http://test",

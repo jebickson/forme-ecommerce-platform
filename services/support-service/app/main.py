@@ -20,7 +20,7 @@ async def lifespan(app: FastAPI):
         await publisher.close(); await redis.aclose(); await engine.dispose()
 
 app = FastAPI(title="JebicksonShop Support Service", version="1.0.0", lifespan=lifespan)
-app.add_middleware(CORSMiddleware, allow_origins=[item.strip() for item in settings.allowed_origins.split(",") if item.strip()], allow_credentials=True, allow_methods=["GET", "POST", "PATCH"], allow_headers=["Authorization", "Content-Type"])
+app.add_middleware(CORSMiddleware, allow_origins=[item.strip() for item in settings.allowed_origins.split(",") if item.strip() and item.strip() != "*"], allow_credentials=False, allow_methods=["GET", "POST", "PATCH"], allow_headers=["Authorization", "Content-Type"])
 app.include_router(router)
 app.include_router(admin)
 

@@ -4,7 +4,8 @@ from uuid import UUID
 import httpx
 from fastapi import Depends, HTTPException, Request, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
-from jose import JWTError, jwt
+import jwt
+from jwt import PyJWTError
 from redis.asyncio import Redis
 
 from app.config import settings
@@ -30,13 +31,13 @@ async def get_authenticated_user_id(
     try:
         payload = jwt.decode(
             credentials.credentials,
-            settings.secret_key,
+            settings.jwt_verification_key,
             algorithms=[settings.algorithm],
         )
         if payload.get("type") != "access":
             raise unauthorized
         user_id = UUID(payload["sub"])
-    except (JWTError, KeyError, TypeError, ValueError) as error:
+    except (PyJWTError, KeyError, TypeError, ValueError) as error:
         raise unauthorized from error
 
     await verify_session(credentials.credentials)

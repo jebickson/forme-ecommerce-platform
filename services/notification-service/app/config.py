@@ -1,3 +1,4 @@
+from base64 import b64decode
 from functools import lru_cache
 from pathlib import Path
 from typing import Literal
@@ -22,7 +23,14 @@ class Settings(BaseSettings):
         "postgresql+asyncpg://postgres:postgres@localhost:5437/notifications_db"
     )
     secret_key: str = Field(default="local-dev-secret-key", min_length=16)
-    algorithm: str = "HS256"
+    algorithm: Literal["HS256", "RS256"] = "HS256"
+    jwt_public_key_b64: str = ""
+
+    @property
+    def jwt_verification_key(self) -> str | bytes:
+        if self.algorithm == "HS256":
+            return self.secret_key
+        return b64decode(self.jwt_public_key_b64, validate=True)
     admin_user_ids: str = ""
     user_service_url: str = "http://localhost:8001"
     order_service_url: str = "http://localhost:8004"
@@ -71,6 +79,7 @@ class Settings(BaseSettings):
     brevo_test_recipient: str | None = None
 
     model_config = SettingsConfigDict(
+        hide_input_in_errors=True,
         env_file=ROOT_ENV_FILE,
         env_file_encoding="utf-8",
         case_sensitive=False,

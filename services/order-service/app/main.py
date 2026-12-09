@@ -31,7 +31,7 @@ async def lifespan(app: FastAPI):
         ),
         products=ProductClient(
             base_url=settings.product_service_url,
-            service_token=settings.internal_service_token,
+            service_token=settings.order_to_product_token or settings.internal_service_token,
             connect_timeout=settings.request_connect_timeout,
             read_timeout=settings.request_read_timeout,
         ),

@@ -4,7 +4,8 @@ from uuid import UUID
 import httpx
 from fastapi import Depends, HTTPException, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
-from jose import JWTError, jwt
+import jwt
+from jwt import PyJWTError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import settings
@@ -29,7 +30,7 @@ async def get_current_user_id(
     try:
         payload = jwt.decode(
             credentials.credentials,
-            settings.secret_key,
+            settings.jwt_verification_key,
             algorithms=[settings.algorithm],
         )
         if payload.get("type") != "access":
@@ -38,7 +39,7 @@ async def get_current_user_id(
         if not isinstance(subject, str):
             raise unauthorized
         user_id = UUID(subject)
-    except (JWTError, ValueError):
+    except (PyJWTError, ValueError):
         raise unauthorized from None
 
     await verify_session(credentials.credentials)

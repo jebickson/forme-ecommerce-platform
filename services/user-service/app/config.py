@@ -1,3 +1,4 @@
+from base64 import b64decode
 from functools import lru_cache
 from typing import Literal
 
@@ -19,7 +20,21 @@ class Settings(BaseSettings):
 
     # JWT
     secret_key: str
-    algorithm: Literal["HS256"] = "HS256"
+    algorithm: Literal["HS256", "RS256"] = "HS256"
+    jwt_public_key_b64: str = ""
+    jwt_private_key_b64: SecretStr = SecretStr("")
+
+    @property
+    def jwt_signing_key(self) -> str | bytes:
+        if self.algorithm == "HS256":
+            return self.secret_key
+        return b64decode(self.jwt_private_key_b64.get_secret_value(), validate=True)
+
+    @property
+    def jwt_verification_key(self) -> str | bytes:
+        if self.algorithm == "HS256":
+            return self.secret_key
+        return b64decode(self.jwt_public_key_b64, validate=True)
     access_token_expire_minutes: int = 30
     refresh_token_expire_days: int = 7
     admin_user_ids: str = ""
@@ -36,6 +51,7 @@ class Settings(BaseSettings):
     outbox_publish_interval_seconds: float = Field(default=2, gt=0, le=60)
 
     model_config = SettingsConfigDict(
+        hide_input_in_errors=True,
         env_file=".env",
         env_file_encoding="utf-8",
         case_sensitive=False,

@@ -4,7 +4,7 @@ FROM python:3.12-slim
 WORKDIR /app
 
 # Install system dependencies
-RUN apt-get update && apt-get install -y \
+RUN apt-get update && apt-get install -y --no-install-recommends \
     curl \
     && rm -rf /var/lib/apt/lists/*
 
@@ -16,7 +16,8 @@ RUN curl -sSL https://install.python-poetry.org | python3 - && \
 COPY pyproject.toml poetry.lock ./
 
 # Install dependencies only (no dev dependencies in production)
-RUN poetry config virtualenvs.create false && \
+RUN python -m pip install --no-cache-dir "pip==26.3" && \
+    poetry config virtualenvs.create false && \
     poetry install --only main --no-interaction --no-ansi
 
 # Copy application code

@@ -2,7 +2,7 @@ from datetime import UTC, datetime, timedelta
 from uuid import UUID, uuid4
 
 import bcrypt
-from jose import jwt
+import jwt
 
 from app.config import settings
 
@@ -34,7 +34,7 @@ def create_access_token(user_id: str, session_version: int = 0, *, session_id: U
     }
     if session_id is not None:
         payload["sid"] = str(session_id)
-    return jwt.encode(payload, settings.secret_key, algorithm=settings.algorithm)
+    return jwt.encode(payload, settings.jwt_signing_key, algorithm=settings.algorithm)
 
 
 def create_refresh_token(
@@ -53,4 +53,4 @@ def create_refresh_token(
     }
     if session_id is not None:
         payload["sid"] = str(session_id)
-    return jwt.encode(payload, settings.secret_key, algorithm=settings.algorithm)
+    return jwt.encode(payload, settings.jwt_signing_key, algorithm=settings.algorithm)

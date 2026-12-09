@@ -67,7 +67,7 @@ async def test_personalized_recommendations_are_customer_scoped_and_use_purchase
 
 @pytest.mark.asyncio
 async def test_recent_view_history_is_isolated_by_authenticated_customer(client, db_session):
-    from jose import jwt
+    import jwt
     from app.config import settings
 
     first_user, second_user = uuid.uuid4(), uuid.uuid4()
@@ -164,7 +164,7 @@ async def test_recommendation_cache_round_trip(db_session, monkeypatch):
 
 @pytest.mark.asyncio
 async def test_recommendation_admin_api_rejects_normal_customer(client, monkeypatch):
-    from jose import jwt
+    import jwt
     from app.config import settings
 
     customer = uuid.uuid4()

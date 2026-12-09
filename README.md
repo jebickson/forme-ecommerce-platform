@@ -29,6 +29,11 @@ npm run dev
 
 PostgreSQL-backed containers apply Alembic migrations at startup. Internal service identifiers, queues, storage keys, and historical references are retained for compatibility.
 
+The [hardened local setup](SECURITY.md) covers verified backups, migration and
+rollback, per-service credentials, local HTTPS, strict CSP and MFA. Use
+[the isolated security test stack](frontend/tests/security-e2e.md) for
+authenticated Playwright and Mailpit verification.
+
 ## Password recovery
 
 - Configure `PASSWORD_RESET_SIGNING_KEY` and `PASSWORD_RESET_MAIL_TOKEN` as separate random secrets of at least 32 characters. The signing key belongs to User Service. Only User and Notification Services share the mail authorization token.
@@ -45,6 +50,7 @@ Run each backend service's pytest suite against isolated fixtures and disposable
 ```powershell
 Set-Location frontend
 npm run lint
+npx tsc --noEmit
 npm run build
 npx playwright test
 ```

@@ -1,8 +1,11 @@
+import json
+import logging
 import uuid
 from typing import Annotated
 
 from fastapi import APIRouter, HTTPException, Query, Request, status
 from pydantic import BaseModel, Field
+from redis.exceptions import RedisError
 from sqlalchemy import Text, cast, func, or_, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 
@@ -13,6 +16,7 @@ from app.search import normalize_query
 router = APIRouter(prefix="/search", tags=["Search"])
 admin_router = APIRouter(prefix="/admin/search", tags=["Search Administration"])
 internal_router = APIRouter(prefix="/internal/search", tags=["Internal Search Events"])
+logger = logging.getLogger(__name__)
 
 
 async def enforce_rate_limit(request: Request) -> None:
@@ -59,10 +63,9 @@ async def suggestions(
         try:
             cached = await cache.get(cache_key)
             if cached:
-                import json
                 return json.loads(cached)
-        except Exception:
-            pass
+        except (RedisError, json.JSONDecodeError):
+            logger.debug("Search suggestions cache could not be read.")
     session = service.session
     pattern = f"%{value}%"
     matches = or_(
@@ -89,10 +92,9 @@ async def suggestions(
     }
     if cache is not None:
         try:
-            import json
             await cache.set(cache_key, json.dumps(result), ex=60)
-        except Exception:
-            pass
+        except RedisError:
+            logger.debug("Search suggestions cache could not be updated.")
     return result
 
 

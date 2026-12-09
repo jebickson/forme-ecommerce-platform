@@ -2,7 +2,7 @@ import csv
 from datetime import UTC, date, datetime
 from io import BytesIO, StringIO
 from typing import Any
-from xml.sax.saxutils import escape
+from html import escape
 
 from fastapi import APIRouter, HTTPException, Query
 from fastapi.responses import Response

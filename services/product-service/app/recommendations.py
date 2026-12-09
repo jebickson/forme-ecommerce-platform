@@ -151,7 +151,7 @@ class RecommendationService:
         return _model_ids, _model_matrix
 
     async def _service_json(self, url: str, *, token: str | None = None) -> dict[str, Any]:
-        headers = {"X-Service-Token": settings.internal_service_token}
+        headers = {"X-Service-Token": settings.product_to_order_token or settings.internal_service_token}
         if token:
             headers["Authorization"] = f"Bearer {token}"
             headers.pop("X-Service-Token", None)
@@ -405,7 +405,7 @@ class RecommendationService:
         if pair_data:
             try:
                 async with httpx.AsyncClient(timeout=httpx.Timeout(3, connect=1)) as client:
-                    response = await client.post(f"{settings.order_service_url.rstrip('/')}/internal/recommendations/conversions", headers={"X-Service-Token": settings.internal_service_token}, json={"pairs": pair_data})
+                    response = await client.post(f"{settings.order_service_url.rstrip('/')}/internal/recommendations/conversions", headers={"X-Service-Token": settings.product_to_order_token or settings.internal_service_token}, json={"pairs": pair_data})
                 if response.status_code == 200:
                     conversions = int(response.json().get("conversions", 0))
                 else:

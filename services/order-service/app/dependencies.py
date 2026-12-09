@@ -5,7 +5,8 @@ import secrets
 import httpx
 from fastapi import Depends, Header, HTTPException, Request, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
-from jose import JWTError, jwt
+import jwt
+from jwt import PyJWTError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.clients import OrderClients
@@ -30,7 +31,7 @@ async def get_current_user_id(token: Annotated[str, Depends(get_access_token)]) 
     try:
         payload = jwt.decode(
             token,
-            settings.secret_key,
+            settings.jwt_verification_key,
             algorithms=[settings.algorithm],
         )
         if payload.get("type") != "access":
@@ -39,7 +40,7 @@ async def get_current_user_id(token: Annotated[str, Depends(get_access_token)]) 
         if not isinstance(subject, str):
             raise _unauthorized()
         user_id = UUID(subject)
-    except (JWTError, ValueError):
+    except (PyJWTError, ValueError):
         raise _unauthorized() from None
 
     await verify_session(token)
@@ -82,7 +83,7 @@ Clients = Annotated[OrderClients, Depends(get_order_clients)]
 async def require_internal_service(
     token: Annotated[str | None, Header(alias="X-Service-Token")] = None,
 ) -> None:
-    if token is None or not secrets.compare_digest(token, settings.internal_service_token):
+    if token is None or not secrets.compare_digest(token, settings.product_to_order_token or settings.internal_service_token):
         raise HTTPException(status_code=401, detail="A valid internal service token is required.")
 
 

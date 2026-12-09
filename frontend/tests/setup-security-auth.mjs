@@ -6,7 +6,11 @@ import { chromium } from "playwright";
 const authDir = new URL("../playwright/.auth/security/", import.meta.url);
 const envFile = new URL("stack.env", authDir);
 const userService = "http://127.0.0.1:18201";
-const storefront = "http://localhost:13208";
+const storefront = process.env.SECURITY_E2E_ORIGIN ?? "http://localhost:13208";
+const isolatedTls = storefront === "https://localhost:13443";
+if (!isolatedTls && storefront !== "http://localhost:13208") {
+  throw new Error("Authentication setup is restricted to the isolated storefront.");
+}
 
 if (process.argv.includes("--init")) {
   await mkdir(authDir, { recursive: true });
@@ -64,7 +68,7 @@ if (process.argv.includes("--register")) {
   const browser = await chromium.launch({ channel: "chrome" });
   try {
     for (const { role, email, password } of accounts) {
-      const context = await browser.newContext({ baseURL: storefront });
+      const context = await browser.newContext({ baseURL: storefront, ignoreHTTPSErrors: isolatedTls });
       try {
         const path = role === "admin" ? "/api/admin/login" : "/api/auth/login";
         const response = await context.request.post(path, {

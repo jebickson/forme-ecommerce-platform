@@ -2,7 +2,8 @@ FROM python:3.12-slim
 WORKDIR /app
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
 COPY requirements.txt .
-RUN pip install --no-cache-dir -r requirements.txt && adduser --disabled-password --gecos "" appuser && mkdir -p /var/lib/jebicksonshop/support && chown -R appuser:appuser /app /var/lib/jebicksonshop
+RUN python -m pip install --no-cache-dir "pip==26.3" && \
+    python -m pip install --no-cache-dir -r requirements.txt && adduser --disabled-password --gecos "" appuser && mkdir -p /var/lib/jebicksonshop/support && chown -R appuser:appuser /app /var/lib/jebicksonshop
 COPY --chown=appuser:appuser app ./app
 COPY --chown=appuser:appuser alembic ./alembic
 COPY alembic.ini .

@@ -1,5 +1,5 @@
 import pytest
-from jose import jwt
+import jwt
 
 from app.config import settings
 from app.services.auth import (

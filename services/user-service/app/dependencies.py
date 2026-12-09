@@ -5,7 +5,8 @@ from typing import Annotated
 import redis.asyncio as aioredis
 from fastapi import Depends, HTTPException, Request, status
 from fastapi.security import OAuth2PasswordBearer
-from jose import JWTError, jwt
+import jwt
+from jwt import PyJWTError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import settings
@@ -58,9 +59,9 @@ async def get_current_user(
     try:
         payload = jwt.decode(
             token,
-            settings.secret_key,
+            settings.jwt_verification_key,
             algorithms=[settings.algorithm],
-            options={"require_exp": True, "require_sub": True},
+            options={"require": ["exp", "sub"]},
         )
         subject = payload.get("sub")
         if payload.get("type") != "access" or not isinstance(subject, str):
@@ -72,7 +73,7 @@ async def get_current_user(
         session_id = uuid.UUID(session_value) if session_value else None
         if "sid" in payload and session_id is None:
             raise credentials_exception
-    except (JWTError, ValueError) as error:
+    except (PyJWTError, ValueError) as error:
         raise credentials_exception from error
 
     user = await repo.get_by_id(user_id)

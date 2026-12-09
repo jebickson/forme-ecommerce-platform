@@ -1,0 +1,95 @@
+name: Security checks
+
+on: [push, pull_request]
+
+permissions:
+  contents: read
+
+jobs:
+  secrets:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Check tracked private files
+        run: |
+          git ls-files | awk '
+            /(^|\/)\.env($|\.)/ && !/\.example$/ { print; bad=1 }
+            /(^|\/)\.local-backups\/|(^|\/)playwright\/\.auth\/|\.(dump|pgdump)$/ { print; bad=1 }
+            END { exit bad }
+          '
+      - name: Scan repository history with Gitleaks
+        run: docker run --rm -e GIT_CONFIG_COUNT=1 -e GIT_CONFIG_KEY_0=safe.directory -e GIT_CONFIG_VALUE_0=/repo --mount "type=bind,src=$PWD,dst=/repo,readonly" ghcr.io/gitleaks/gitleaks:v8.24.3 git --redact --no-banner /repo
+
+  frontend-dependencies:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm audit --audit-level=high
+
+  python-source:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Review Bandit findings
+        run: |
+          python -m pip install bandit
+          status=0
+          bandit -r services/*/app -f json -o "$RUNNER_TEMP/bandit.json" || status=$?
+          test "$status" -lt 2
+          python - "$RUNNER_TEMP/bandit.json" <<'PY'
+          import json
+          import sys
+          from pathlib import Path
+
+          report = json.loads(Path(sys.argv[1]).read_text())
+          fail = bool(report["errors"])
+          for issue in report["results"]:
+              description = issue["issue_text"].strip()
+              severity = issue["issue_severity"]
+              print(f'{issue["filename"]}:{issue["line_number"]} {severity} {issue["test_id"]} {description}')
+              fail |= severity in {"MEDIUM", "HIGH"}
+          sys.exit(int(fail))
+          PY
+
+  python-dependencies:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        service: [user, product, cart, order, payment, delivery, notification, support]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Audit runtime dependencies
+        working-directory: services/${{ matrix.service }}-service
+        env:
+          AUDIT_SERVICE: ${{ matrix.service }}
+        run: |
+          python -m pip install pip-audit
+          if [ "$AUDIT_SERVICE" = user ]; then
+            python -m pip install poetry poetry-plugin-export
+            poetry export --only main --without-hashes -o "$RUNNER_TEMP/user-requirements.txt"
+            pip-audit -r "$RUNNER_TEMP/user-requirements.txt" --no-deps
+          else
+            pip-audit -r requirements.txt
+          fi

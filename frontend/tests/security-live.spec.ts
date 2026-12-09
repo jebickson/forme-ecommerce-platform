@@ -1,11 +1,13 @@
-import { createHmac } from "node:crypto";
+import { createHmac, randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { expect, test, type Browser, type BrowserContext } from "@playwright/test";
 
-const baseURL = "http://localhost:13208";
+const baseURL = process.env.SECURITY_E2E_ORIGIN ?? "http://localhost:13208";
+const ignoreHTTPSErrors = baseURL === "https://localhost:13443";
 const userService = "http://127.0.0.1:18201";
 const authDir = "playwright/.auth/security";
 const sameOrigin = { Origin: baseURL };
+const mailpit = "http://127.0.0.1:18225";
 
 type Role = "customer" | "admin" | "other-customer";
 type Session = { id: string; current: boolean };
@@ -14,7 +16,7 @@ test.skip(process.env.SECURITY_E2E_ISOLATED !== "1",
   "Requires the dedicated Mailpit-only security test project and generated authentication states.");
 
 function contextFor(browser: Browser, role: Role) {
-  return browser.newContext({ baseURL, storageState: `${authDir}/${role}.json` });
+  return browser.newContext({ baseURL, ignoreHTTPSErrors, storageState: `${authDir}/${role}.json` });
 }
 
 async function freshCustomer(browser: Browser) {
@@ -22,7 +24,7 @@ async function freshCustomer(browser: Browser) {
   const secret = /^SECRET_KEY=([a-f0-9]{64})\r?$/m.exec(configuration)?.[1];
   if (!secret) throw new Error("Isolated security auth setup is required.");
   const password = "A1!" + createHmac("sha256", secret).update("customer").digest("hex").slice(0, 40);
-  const context = await browser.newContext({ baseURL });
+  const context = await browser.newContext({ baseURL, ignoreHTTPSErrors });
   const signedIn = await context.request.post("/api/auth/login", {
     data: { email: "security-e2e-customer@example.com", password },
     headers: sameOrigin,
@@ -68,12 +70,58 @@ test("the storefront protects administration and exposes hardened browser header
     for (const entry of items) {
       expect(Object.keys(entry).every((key) => ["id", "kind", "user_id", "created_at"].includes(key))).toBe(true);
     }
+    const dashboard = await admin.newPage();
+    await dashboard.goto("/admin/security");
+    await expect(dashboard.getByRole("heading", { name: "Security activity" })).toBeVisible();
+    await expect(dashboard.getByText("admin login success", { exact: true }).first()).toBeVisible();
+    await expect(dashboard.getByRole("heading", { name: "Active sessions" })).toBeVisible();
     const security = (await admin.cookies(baseURL))
       .filter(({ name }) => ["store_access", "store_refresh"].includes(name))
       .map(({ httpOnly, sameSite }) => ({ httpOnly, sameSite }));
     expect(security).toEqual([{ httpOnly: true, sameSite: "Lax" }, { httpOnly: true, sameSite: "Lax" }]);
   } finally {
     await Promise.all([customer.close(), admin.close()]);
+  }
+});
+
+test("the HTTPS browser connects to support with the correct session", async ({ browser }) => {
+  test.skip(!ignoreHTTPSErrors, "Requires the isolated Caddy HTTPS and support stack.");
+  const customer = await contextFor(browser, "customer");
+  const outsider = await contextFor(browser, "other-customer");
+  try {
+    const response = await customer.request.post("/api/support/tickets", {
+      headers: sameOrigin,
+      data: {
+        category: "general",
+        subject: "Isolated HTTPS support verification",
+        message: "Verify the secure support socket.",
+        client_request_id: randomUUID(),
+      },
+    });
+    expect(response.ok()).toBe(true);
+    const { id } = await response.json() as { id: string };
+    const connect = async (context: BrowserContext) => {
+      const page = await context.newPage();
+      const document = await page.goto("/login");
+      expect(document?.headers()["strict-transport-security"]).toBeTruthy();
+      return page.evaluate((ticket) => new Promise<string>((resolve) => {
+        const url = new URL(`/ws/support/tickets/${ticket}`, window.location.href);
+        url.protocol = "wss:";
+        const ws = new WebSocket(url);
+        const timer = setTimeout(() => { ws.close(); resolve("timeout"); }, 8000);
+        ws.onopen = () => { clearTimeout(timer); ws.close(); resolve("connected"); };
+        ws.onerror = () => { clearTimeout(timer); resolve("denied"); };
+        ws.onclose = () => { clearTimeout(timer); resolve("denied"); };
+      }), id);
+    };
+    expect(await connect(customer)).toBe("connected");
+    expect(await connect(outsider)).toBe("denied");
+    const support = await customer.newPage();
+    await support.goto(`/support?ticket=${id}`);
+    await expect(support.getByText("· Connected", { exact: true })).toBeVisible({ timeout: 12000 });
+  } finally {
+    await customer.close();
+    await outsider.close();
   }
 });
 
@@ -144,5 +192,46 @@ test("refresh rotates credentials and normal logout revokes the server session",
     })).status()).toBe(401);
   } finally {
     await Promise.all([rotating.close(), signingOut.close()]);
+  }
+});
+
+test("a Mailpit recovery link resets the isolated password and revokes its previous session", async ({ browser }) => {
+  test.skip(process.env.SECURITY_E2E_MAILPIT !== "1", "Requires the isolated Mailpit notification worker.");
+  const context = await browser.newContext({ baseURL, ignoreHTTPSErrors });
+  const email = `recovery-${randomUUID()}@example.com`;
+  const password = "OriginalPass1";
+  const replacement = "ReplacementPass2";
+  try {
+    const registered = await context.request.post(userService + "/auth/register", {
+      data: { email, password, first_name: "Isolated", last_name: "Recovery" },
+    });
+    expect(registered.status()).toBe(201);
+    const signedIn = await context.request.post("/api/auth/login", { headers: sameOrigin, data: { email, password } });
+    expect(signedIn.status()).toBe(200);
+    const access = await authCookie(context, "store_access");
+    const request = await context.request.post("/api/auth/password-reset/request", { headers: sameOrigin, data: { email } });
+    expect(request.ok()).toBe(true);
+
+    let resetToken = "";
+    await expect.poll(async () => {
+      const result = await context.request.get(mailpit + "/api/v1/messages?limit=50");
+      if (!result.ok()) return false;
+      const { messages } = await result.json() as { messages?: { ID: string; Subject: string; To: { Address: string }[] }[] };
+      const matches = messages?.filter((item) => item.Subject === "Reset your JebicksonShop password" && item.To.some((to) => to.Address === email));
+      if (matches?.length !== 1) return false;
+      const message = await context.request.get(mailpit + "/api/v1/message/" + matches[0].ID);
+      const { HTML } = await message.json() as { HTML: string };
+      resetToken = /reset-password#token=([0-9a-f]{64})/.exec(HTML)?.[1] ?? "";
+      return Boolean(resetToken);
+    }, { timeout: 20000 }).toBe(true);
+
+    const confirm = { token: resetToken, password: replacement, confirm_password: replacement };
+    const change = await context.request.post("/api/auth/password-reset/confirm", { headers: sameOrigin, data: confirm });
+    expect(change.ok()).toBe(true);
+    expect((await context.request.get(userService + "/auth/session", { headers: { Authorization: `Bearer ${access}` } })).status()).toBe(401);
+    expect((await context.request.post("/api/auth/password-reset/confirm", { headers: sameOrigin, data: confirm })).status()).toBe(400);
+    expect((await context.request.post("/api/auth/login", { headers: sameOrigin, data: { email, password: replacement } })).status()).toBe(200);
+  } finally {
+    await context.close();
   }
 });

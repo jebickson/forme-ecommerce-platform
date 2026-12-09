@@ -1,3 +1,5 @@
+from base64 import b64decode
+from typing import Literal
 from functools import lru_cache
 from pathlib import Path
 from urllib.parse import quote
@@ -23,7 +25,14 @@ class Settings(BaseSettings):
         "postgresql+asyncpg://postgres:postgres@localhost:5435/payments_db"
     )
     secret_key: str = Field(default="local-dev-secret-key", min_length=16)
-    algorithm: str = "HS256"
+    algorithm: Literal["HS256", "RS256"] = "HS256"
+    jwt_public_key_b64: str = ""
+
+    @property
+    def jwt_verification_key(self) -> str | bytes:
+        if self.algorithm == "HS256":
+            return self.secret_key
+        return b64decode(self.jwt_public_key_b64, validate=True)
     admin_user_ids: str = ""
     order_refund_token: str = ""
     order_service_url: str = "http://localhost:8004"
@@ -41,6 +50,7 @@ class Settings(BaseSettings):
     rabbitmq_user: str = "forme"
     rabbitmq_password: SecretStr = SecretStr("forme-local-dev-password")
     payment_event_queue: str = "forme.payment.completed.v1"
+    declare_delivery_queue: bool = True
     payment_event_exchange: str = "forme.payment.events"
     domain_event_exchange: str = "forme.events"
     outbox_publish_interval_seconds: float = Field(default=2, gt=0, le=60)
@@ -58,6 +68,7 @@ class Settings(BaseSettings):
         return None if value == "" else value
 
     model_config = SettingsConfigDict(
+        hide_input_in_errors=True,
         env_file=ROOT_ENV_FILE,
         env_file_encoding="utf-8",
         case_sensitive=False,

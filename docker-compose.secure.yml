@@ -1,0 +1,113 @@
+# Opt-in profile for isolated verification and hardened local deployment.
+services:
+  redis:
+    environment:
+      REDIS_PASSWORD: "${HARDENED_REDIS_PASSWORD:?Initialize hardened credentials}"
+  rabbitmq:
+    volumes:
+      - ./infrastructure/security/rabbit-permissions.sh:/etc/rabbitmq/shop-permissions.sh:ro
+    command: ["/bin/sh", "/etc/rabbitmq/shop-permissions.sh"]
+    healthcheck:
+      test: ["CMD-SHELL", "test -f /tmp/rabbitmq-app-configured && rabbitmq-diagnostics -q check_running"]
+      interval: 5s
+      timeout: 8s
+      retries: 12
+      start_period: 4m
+    environment:
+      BROKER_OPERATOR_PASSWORD: "${HARDENED_BROKER_OPERATOR_PASSWORD:?Run infrastructure/security/Initialize-LocalSecurity.ps1 first}"
+      BROKER_USER_PASSWORD: "${HARDENED_BROKER_USER_PASSWORD:?Run infrastructure/security/Initialize-LocalSecurity.ps1 first}"
+      BROKER_PRODUCT_PASSWORD: "${HARDENED_BROKER_PRODUCT_PASSWORD:?Run infrastructure/security/Initialize-LocalSecurity.ps1 first}"
+      BROKER_ORDER_PASSWORD: "${HARDENED_BROKER_ORDER_PASSWORD:?Run infrastructure/security/Initialize-LocalSecurity.ps1 first}"
+      BROKER_PAYMENT_PASSWORD: "${HARDENED_BROKER_PAYMENT_PASSWORD:?Run infrastructure/security/Initialize-LocalSecurity.ps1 first}"
+      BROKER_DELIVERY_PASSWORD: "${HARDENED_BROKER_DELIVERY_PASSWORD:?Run infrastructure/security/Initialize-LocalSecurity.ps1 first}"
+      BROKER_NOTIFICATION_PASSWORD: "${HARDENED_BROKER_NOTIFICATION_PASSWORD:?Run infrastructure/security/Initialize-LocalSecurity.ps1 first}"
+      BROKER_SUPPORT_PASSWORD: "${HARDENED_BROKER_SUPPORT_PASSWORD:?Run infrastructure/security/Initialize-LocalSecurity.ps1 first}"
+  user-service:
+    environment:
+      REDIS_URL: "redis://:${HARDENED_REDIS_PASSWORD:?Initialize hardened credentials}@redis:6379"
+      ALGORITHM: RS256
+      JWT_PUBLIC_KEY_B64: "${HARDENED_JWT_PUBLIC_KEY_B64:?Run infrastructure/security/Initialize-LocalSecurity.ps1 first}"
+      JWT_PRIVATE_KEY_B64: "${HARDENED_JWT_PRIVATE_KEY_B64:?Run infrastructure/security/Initialize-LocalSecurity.ps1 first}"
+      DATABASE_URL: "postgresql+asyncpg://shop_user:${HARDENED_DB_USER_PASSWORD:?Run infrastructure/security/Initialize-LocalSecurity.ps1 first}@postgres-users:5432/users_db"
+      RABBITMQ_USER: shop_user
+      RABBITMQ_PASSWORD: "${HARDENED_BROKER_USER_PASSWORD:?Run infrastructure/security/Initialize-LocalSecurity.ps1 first}"
+      USER_SERVICE_TOKEN: "${HARDENED_USER_SERVICE_TOKEN:?Run infrastructure/security/Initialize-LocalSecurity.ps1 first}"
+      PASSWORD_RESET_MAIL_TOKEN: "${HARDENED_PASSWORD_RESET_MAIL_TOKEN:?Run infrastructure/security/Initialize-LocalSecurity.ps1 first}"
+      ADMIN_MFA_KEY: "${HARDENED_ADMIN_MFA_KEY:?Run infrastructure/security/Initialize-LocalSecurity.ps1 first}"
+      ALLOWED_ORIGINS: ${SHOP_BROWSER_ORIGIN:-https://localhost:3443}
+  product-service:
+    environment:
+      REDIS_URL: "redis://:${HARDENED_REDIS_PASSWORD:?Initialize hardened credentials}@redis:6379/2"
+      ALGORITHM: RS256
+      JWT_PUBLIC_KEY_B64: "${HARDENED_JWT_PUBLIC_KEY_B64:?Run infrastructure/security/Initialize-LocalSecurity.ps1 first}"
+      SECRET_KEY: "unused-only-with-rs256"
+      DATABASE_URL: "postgresql+asyncpg://shop_product:${HARDENED_DB_PRODUCT_PASSWORD:?Run infrastructure/security/Initialize-LocalSecurity.ps1 first}@postgres-products:5432/products_db"
+      RABBITMQ_USER: shop_product
+      RABBITMQ_PASSWORD: "${HARDENED_BROKER_PRODUCT_PASSWORD:?Run infrastructure/security/Initialize-LocalSecurity.ps1 first}"
+      ORDER_TO_PRODUCT_TOKEN: "${HARDENED_ORDER_TO_PRODUCT_TOKEN:?Run infrastructure/security/Initialize-LocalSecurity.ps1 first}"
+      PRODUCT_TO_ORDER_TOKEN: "${HARDENED_PRODUCT_TO_ORDER_TOKEN:?Run infrastructure/security/Initialize-LocalSecurity.ps1 first}"
+      INTERNAL_SERVICE_TOKEN: "unused-only-with-directional-credentials"
+  cart-service:
+    environment:
+      REDIS_URL: "redis://:${HARDENED_REDIS_PASSWORD:?Initialize hardened credentials}@redis:6379/1"
+      ALGORITHM: RS256
+      JWT_PUBLIC_KEY_B64: "${HARDENED_JWT_PUBLIC_KEY_B64:?Run infrastructure/security/Initialize-LocalSecurity.ps1 first}"
+      SECRET_KEY: "unused-only-with-rs256"
+  order-service:
+    environment:
+      ALGORITHM: RS256
+      JWT_PUBLIC_KEY_B64: "${HARDENED_JWT_PUBLIC_KEY_B64:?Run infrastructure/security/Initialize-LocalSecurity.ps1 first}"
+      SECRET_KEY: "unused-only-with-rs256"
+      DATABASE_URL: "postgresql+asyncpg://shop_order:${HARDENED_DB_ORDER_PASSWORD:?Run infrastructure/security/Initialize-LocalSecurity.ps1 first}@postgres-orders:5432/orders_db"
+      RABBITMQ_USER: shop_order
+      RABBITMQ_PASSWORD: "${HARDENED_BROKER_ORDER_PASSWORD:?Run infrastructure/security/Initialize-LocalSecurity.ps1 first}"
+      ORDER_TO_PRODUCT_TOKEN: "${HARDENED_ORDER_TO_PRODUCT_TOKEN:?Run infrastructure/security/Initialize-LocalSecurity.ps1 first}"
+      PRODUCT_TO_ORDER_TOKEN: "${HARDENED_PRODUCT_TO_ORDER_TOKEN:?Run infrastructure/security/Initialize-LocalSecurity.ps1 first}"
+      ORDER_DELIVERY_TOKEN: "${HARDENED_ORDER_DELIVERY_TOKEN:?Run infrastructure/security/Initialize-LocalSecurity.ps1 first}"
+      PAYMENT_SERVICE_TOKEN: "${HARDENED_PAYMENT_SERVICE_TOKEN:?Run infrastructure/security/Initialize-LocalSecurity.ps1 first}"
+      ORDER_REFUND_TOKEN: "${HARDENED_ORDER_REFUND_TOKEN:?Run infrastructure/security/Initialize-LocalSecurity.ps1 first}"
+      INVOICE_SERVICE_TOKEN: "${HARDENED_INVOICE_SERVICE_TOKEN:?Run infrastructure/security/Initialize-LocalSecurity.ps1 first}"
+      INTERNAL_SERVICE_TOKEN: "unused-only-with-directional-credentials"
+  payment-service:
+    environment:
+      ALGORITHM: RS256
+      JWT_PUBLIC_KEY_B64: "${HARDENED_JWT_PUBLIC_KEY_B64:?Run infrastructure/security/Initialize-LocalSecurity.ps1 first}"
+      SECRET_KEY: "unused-only-with-rs256"
+      DATABASE_URL: "postgresql+asyncpg://shop_payment:${HARDENED_DB_PAYMENT_PASSWORD:?Run infrastructure/security/Initialize-LocalSecurity.ps1 first}@postgres-payments:5432/payments_db"
+      RABBITMQ_USER: shop_payment
+      RABBITMQ_PASSWORD: "${HARDENED_BROKER_PAYMENT_PASSWORD:?Run infrastructure/security/Initialize-LocalSecurity.ps1 first}"
+      PAYMENT_SERVICE_TOKEN: "${HARDENED_PAYMENT_SERVICE_TOKEN:?Run infrastructure/security/Initialize-LocalSecurity.ps1 first}"
+      ORDER_REFUND_TOKEN: "${HARDENED_ORDER_REFUND_TOKEN:?Run infrastructure/security/Initialize-LocalSecurity.ps1 first}"
+      DECLARE_DELIVERY_QUEUE: "false"
+  delivery-service:
+    environment:
+      ALGORITHM: RS256
+      JWT_PUBLIC_KEY_B64: "${HARDENED_JWT_PUBLIC_KEY_B64:?Run infrastructure/security/Initialize-LocalSecurity.ps1 first}"
+      SECRET_KEY: "unused-only-with-rs256"
+      DATABASE_URL: "postgresql+asyncpg://shop_delivery:${HARDENED_DB_DELIVERY_PASSWORD:?Run infrastructure/security/Initialize-LocalSecurity.ps1 first}@postgres-delivery:5432/delivery_db"
+      RABBITMQ_USER: shop_delivery
+      RABBITMQ_PASSWORD: "${HARDENED_BROKER_DELIVERY_PASSWORD:?Run infrastructure/security/Initialize-LocalSecurity.ps1 first}"
+      ORDER_DELIVERY_TOKEN: "${HARDENED_ORDER_DELIVERY_TOKEN:?Run infrastructure/security/Initialize-LocalSecurity.ps1 first}"
+  notification-service:
+    environment:
+      ALGORITHM: RS256
+      JWT_PUBLIC_KEY_B64: "${HARDENED_JWT_PUBLIC_KEY_B64:?Run infrastructure/security/Initialize-LocalSecurity.ps1 first}"
+      SECRET_KEY: "unused-only-with-rs256"
+      DATABASE_URL: "postgresql+asyncpg://shop_notification:${HARDENED_DB_NOTIFICATION_PASSWORD:?Run infrastructure/security/Initialize-LocalSecurity.ps1 first}@postgres-notifications:5432/notifications_db"
+      RABBITMQ_USER: shop_notification
+      RABBITMQ_PASSWORD: "${HARDENED_BROKER_NOTIFICATION_PASSWORD:?Run infrastructure/security/Initialize-LocalSecurity.ps1 first}"
+      USER_SERVICE_TOKEN: "${HARDENED_USER_SERVICE_TOKEN:?Run infrastructure/security/Initialize-LocalSecurity.ps1 first}"
+      PASSWORD_RESET_MAIL_TOKEN: "${HARDENED_PASSWORD_RESET_MAIL_TOKEN:?Run infrastructure/security/Initialize-LocalSecurity.ps1 first}"
+      INVOICE_SERVICE_TOKEN: "${HARDENED_INVOICE_SERVICE_TOKEN:?Run infrastructure/security/Initialize-LocalSecurity.ps1 first}"
+      PUBLIC_FRONTEND_URL: ${SHOP_BROWSER_ORIGIN:-https://localhost:3443}
+  support-service:
+    environment:
+      REDIS_URL: "redis://:${HARDENED_REDIS_PASSWORD:?Initialize hardened credentials}@redis:6379/6"
+      ALGORITHM: RS256
+      JWT_PUBLIC_KEY_B64: "${HARDENED_JWT_PUBLIC_KEY_B64:?Run infrastructure/security/Initialize-LocalSecurity.ps1 first}"
+      SECRET_KEY: "unused-only-with-rs256"
+      DATABASE_URL: "postgresql+asyncpg://shop_support:${HARDENED_DB_SUPPORT_PASSWORD:?Run infrastructure/security/Initialize-LocalSecurity.ps1 first}@postgres-support:5432/support_db"
+      RABBITMQ_USER: shop_support
+      RABBITMQ_PASSWORD: "${HARDENED_BROKER_SUPPORT_PASSWORD:?Run infrastructure/security/Initialize-LocalSecurity.ps1 first}"
+      ALLOWED_ORIGINS: ${SHOP_BROWSER_ORIGIN:-https://localhost:3443}
+      INTERNAL_SERVICE_TOKEN: "unused-only-with-directional-credentials"

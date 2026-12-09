@@ -1,4 +1,26 @@
 services:
+  postgres-products:
+    ports: !reset []
+  postgres-orders:
+    ports: !reset []
+  postgres-payments:
+    ports: !reset []
+  postgres-delivery:
+    ports: !reset []
+  postgres-support:
+    ports: !reset []
+  product-service:
+    ports: !override ["127.0.0.1:18202:8002"]
+  cart-service:
+    ports: !override ["127.0.0.1:18203:8003"]
+  order-service:
+    ports: !override ["127.0.0.1:18204:8004"]
+  payment-service:
+    ports: !override ["127.0.0.1:18205:8005"]
+  delivery-service:
+    ports: !override ["127.0.0.1:18206:8006"]
+  support-service:
+    ports: !override ["127.0.0.1:18208:8008"]
   postgres-users:
     ports: !reset []
   postgres-notifications:
@@ -11,7 +33,7 @@ services:
     image: jebicksonshop-security-e2e-user-service:latest
     ports: !override ["127.0.0.1:18201:8001"]
   notification-service:
-    image: ecommerce-platform-notification-service:latest
+    image: jebicksonshop-security-e2e-notification-service:latest
     ports: !override ["127.0.0.1:18207:8007"]
     environment:
       EMAIL_PROVIDER: smtp

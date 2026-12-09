@@ -3,7 +3,8 @@ from uuid import UUID
 import httpx
 from fastapi import Depends, HTTPException, WebSocket
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
-from jose import JWTError, jwt
+import jwt
+from jwt import PyJWTError
 from app.config import settings
 
 bearer = HTTPBearer(auto_error=False)
@@ -12,10 +13,13 @@ def allowed_ids(value: str) -> set[str]: return {part.strip().lower() for part i
 
 def _decode(token: str) -> UUID:
     try:
-        payload = jwt.decode(token, settings.secret_key, algorithms=[settings.algorithm])
+        payload = jwt.decode(
+            token, settings.jwt_verification_key, algorithms=[settings.algorithm],
+            options={"require": ["exp", "sub"]},
+        )
         if payload.get("type") != "access": raise ValueError
         return UUID(payload["sub"])
-    except (JWTError, ValueError, KeyError, TypeError):
+    except (PyJWTError, ValueError, KeyError, TypeError):
         raise HTTPException(401, "A valid access token is required.", headers={"WWW-Authenticate": "Bearer"}) from None
 
 async def verify_token(token: str) -> UUID:

@@ -260,7 +260,7 @@ class AfterSalesService:
                     await self.call(
                         settings.product_service_url, "POST",
                         f"/internal/inventory/reservations/{order.id}/return",
-                        headers={"X-Service-Token": settings.internal_service_token},
+                        headers={"X-Service-Token": settings.order_to_product_token or settings.internal_service_token},
                         json={"case_id": str(case.id), "items": [
                             {"product_id": line["product_id"], "quantity": line["quantity"]}
                             for line in case.return_items

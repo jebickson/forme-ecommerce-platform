@@ -35,7 +35,7 @@ function refreshBrowserSession() {
   if (refreshing) return refreshing;
   const rotate = () => fetch("/api/auth/refresh", { method: "POST", credentials: "same-origin" }).then((result) => result.status === 204);
   const locks = typeof navigator !== "undefined" ? navigator.locks : undefined;
-  refreshing = (locks ? locks.request("jebicksonshop-session-refresh", rotate) : rotate())
+  refreshing = Promise.resolve(locks ? locks.request("jebicksonshop-session-refresh", rotate) : rotate())
     .catch(() => false)
     .finally(() => { refreshing = undefined; });
   return refreshing;

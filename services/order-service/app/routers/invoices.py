@@ -1,11 +1,12 @@
 from __future__ import annotations
 
 import asyncio
+import hmac
 import json
 import logging
 import os
 import uuid
-from xml.sax.saxutils import escape
+from html import escape
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
@@ -336,7 +337,9 @@ async def download_internal_invoice(invoice_id: uuid.UUID,
     session: Annotated[AsyncSession, Depends(get_db)],
     x_invoice_service_token: Annotated[str | None, Header(alias="X-Invoice-Service-Token")] = None,
     ) -> Response:
-    if not settings.invoice_service_token or x_invoice_service_token != settings.invoice_service_token:
+    if not settings.invoice_service_token or not hmac.compare_digest(
+        (x_invoice_service_token or "").encode(), settings.invoice_service_token.encode()
+    ):
         raise HTTPException(403, "Invoice service authorization failed.")
     invoice = await session.get(Invoice, invoice_id)
     if invoice is None or invoice.status != "generated" or not invoice.storage_key:
@@ -367,7 +370,9 @@ async def customer_download_credit_note(order_id: uuid.UUID, note_id: uuid.UUID,
 @router.get("/internal/credit-notes/{note_id}/pdf")
 async def internal_credit_note_pdf(note_id: uuid.UUID, session: Annotated[AsyncSession, Depends(get_db)],
     x_invoice_service_token: Annotated[str | None, Header(alias="X-Invoice-Service-Token")] = None) -> Response:
-    if not settings.invoice_service_token or x_invoice_service_token != settings.invoice_service_token:
+    if not settings.invoice_service_token or not hmac.compare_digest(
+        (x_invoice_service_token or "").encode(), settings.invoice_service_token.encode()
+    ):
         raise HTTPException(403, "Invoice service authorization failed.")
     note = await session.get(CreditNote, note_id)
     if note is None or note.status != "generated" or not note.storage_key:

@@ -49,11 +49,9 @@ class PaymentOutboxPublisher:
             aio_pika.ExchangeType.TOPIC,
             durable=True,
         )
-        queue = await channel.declare_queue(
-            settings.payment_event_queue,
-            durable=True,
-        )
-        await queue.bind(payment_exchange, routing_key="payment.completed.v1")
+        if settings.declare_delivery_queue:
+            queue = await channel.declare_queue(settings.payment_event_queue, durable=True)
+            await queue.bind(payment_exchange, routing_key="payment.completed.v1")
         published = 0
         try:
             async with AsyncSessionLocal() as session:

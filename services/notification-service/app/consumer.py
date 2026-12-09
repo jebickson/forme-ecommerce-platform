@@ -109,7 +109,10 @@ class NotificationEventConsumer:
                 if message.message_id != str(event.event_id) or message.type != event.event_type:
                     raise InvalidEventMetadata("Security event metadata does not match its payload.")
                 async with AsyncSessionLocal() as session:
-                    await send_security_email(session, event, self._contacts, self._brevo_sender)
+                    # Local Mailpit can exercise real recovery events without
+                    # adding a fallback to external SMTP in a Brevo deployment.
+                    sender = self._email_sender if settings.email_provider == "smtp" and settings.smtp_host == "mailpit" else self._brevo_sender
+                    await send_security_email(session, event, self._contacts, sender)
                     await session.commit()
                 await message.ack()
                 return

@@ -1,5 +1,6 @@
 import { cookies } from "next/headers";
 import { supportServiceUrl, fetchBackend, relayBackendResponse } from "@/lib/server/backend";
+import { readBody } from "@/lib/server/request-body";
 
 type Context = { params: Promise<{ path: string[] }> };
 const allowed = new Set(["faqs", "tickets", "rating", "messages", "attachments"]);
@@ -18,8 +19,9 @@ async function relay(request: Request, context: Context): Promise<Response> {
   if (contentType) headers.set("Content-Type", contentType);
   const init: RequestInit = { method: request.method, headers };
   if (request.method !== "GET" && request.method !== "HEAD") {
-    const body = await request.arrayBuffer();
-    if (body.byteLength > 6 * 1024 * 1024) return Response.json({ detail: "Request exceeds the 6 MB limit." }, { status: 413 });
+    const maxSize = path.length === 3 && path[0] === "tickets" && path[2] === "attachments" ? 6 * 1024 * 1024 : 256 * 1024;
+    const body = await readBody(request, maxSize);
+    if (!body) return Response.json({ detail: "Request body is too large." }, { status: 413 });
     init.body = body;
   }
   // Customer routes are mounted below /support in FastAPI. Keep the public

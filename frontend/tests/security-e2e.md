@@ -13,13 +13,17 @@ $compose = @('--env-file', 'frontend/playwright/.auth/security/stack.env', '-p',
 docker compose @compose build user-service
 docker compose @compose up -d --no-deps --wait postgres-users redis rabbitmq mailpit user-service
 node frontend/tests/setup-security-auth.mjs --register
+$adminLine = Get-Content frontend/playwright/.auth/security/stack.env | Where-Object { $_ -like 'ADMIN_USER_IDS=*' } | Select-Object -First 1
+$env:ADMIN_USER_IDS = $adminLine.Substring('ADMIN_USER_IDS='.Length)
 docker compose @compose up -d --no-deps --wait user-service
+docker compose @compose build notification-service
+docker compose @compose up -d --no-deps --wait postgres-notifications notification-service
 ```
 
 Start the isolated frontend in a separate terminal:
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File frontend/tests/start-security-frontend.ps1
+powershell -ExecutionPolicy RemoteSigned -File frontend/tests/start-security-frontend.ps1
 ```
 
 Then, from the frontend folder:
@@ -27,10 +31,11 @@ Then, from the frontend folder:
 ```powershell
 node tests/setup-security-auth.mjs
 $env:SECURITY_E2E_ISOLATED = '1'
+$env:SECURITY_E2E_MAILPIT = '1'
 npm.cmd exec -- playwright test --config playwright.security.config.ts
 ```
 
 The isolated frontend is on port 13208 and the isolated User Service is bound
-to loopback port 18201. If a test requires mail, start `postgres-notifications`
-and `notification-service` with the same Compose arguments and inspect
-Mailpit on loopback port 18225. The override disables both external providers.
+to loopback port 18201. Mailpit is available on loopback port 18225. The
+override disables both external providers. Leave `SECURITY_E2E_MAILPIT`
+unset if running without the isolated notification worker.

@@ -2,6 +2,7 @@ import { expect, test } from "@playwright/test";
 
 test("delivered order offers a return and invoice, submits a reason, and shows its status", async ({ page }) => {
   const orderId = "64a71179-97de-417e-a339-6f8ff4f1ac2f";
+  const invoiceNumber = "INV-TEST-01";
   const timestamp = "2026-01-01T00:00:00Z";
   let selectedReason: string | undefined;
   const address = {
@@ -25,6 +26,14 @@ test("delivered order offers a return and invoice, submits a reason, and shows i
         }], status_history: [],
       } });
     }
+    if (path === `/api/orders/${orderId}/invoice`) return route.fulfill({
+      json: { status: "generated", invoice_number: invoiceNumber },
+    });
+    if (path === `/api/orders/${orderId}/invoice/download`) return route.fulfill({
+      contentType: "application/pdf",
+      headers: { "Content-Disposition": `attachment; filename="${invoiceNumber}.pdf"` },
+      body: "%PDF-1.4\n%%EOF",
+    });
     if (path === "/api/shipments/orders/" + orderId) return route.fulfill({ json: shipment });
     if (path.endsWith("/after-sales/eligibility")) return route.fulfill({
       json: { can_return: true, can_cancel: false, return_until: "2027-01-01T00:00:00Z" },
@@ -47,9 +56,11 @@ test("delivered order offers a return and invoice, submits a reason, and shows i
   await page.goto("/orders/" + orderId);
   await expect(page.getByRole("button", { name: "Request return" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Cancel order" })).toHaveCount(0);
-  const download = page.waitForEvent("download");
-  await page.getByRole("button", { name: "Download invoice" }).click();
-  expect((await download).suggestedFilename()).toBe("jebicksonshop-invoice-FORME-TEST-01.html");
+  const [download] = await Promise.all([
+    page.waitForEvent("download"),
+    page.getByRole("button", { name: "Download invoice" }).click(),
+  ]);
+  expect(download.suggestedFilename()).toBe(`${invoiceNumber}.pdf`);
   await page.getByRole("button", { name: "Request return" }).click();
   await page.getByLabel("Reason").selectOption("damaged");
   await page.getByLabel("Additional details (optional)").fill("Damaged in transit.");

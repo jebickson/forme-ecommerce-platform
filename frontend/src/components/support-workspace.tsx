@@ -121,7 +121,8 @@ function SupportConversation({ mode, initialTicket }: { mode: Mode; initialTicke
     let stableTimer: number | undefined;
     let activeSocket: WebSocket | null = null;
     const maxAttempts = 7;
-    const socketBase = process.env.NEXT_PUBLIC_SUPPORT_WS_URL || `${location.protocol === "https:" ? "wss:" : "ws:"}//${location.hostname}:8008`;
+    const socketBase = process.env.NEXT_PUBLIC_SUPPORT_WS_URL || (location.protocol === "https:"
+      ? `wss://${location.host}` : `ws://${location.hostname}:8008`);
     const invalidateConversation = () => {
       void queryClient.invalidateQueries({ queryKey: ["support-messages", mode, selected] });
       void queryClient.invalidateQueries({ queryKey: ["support-ticket", mode, selected] });

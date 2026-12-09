@@ -1,11 +1,14 @@
 import os
+from base64 import b64encode
 from datetime import UTC, datetime, timedelta
 from uuid import UUID, uuid4
 
 import httpx
 import pytest
 import pytest_asyncio
-from jose import jwt
+import jwt
+from cryptography.hazmat.primitives import serialization
+from cryptography.hazmat.primitives.asymmetric import rsa
 from redis.asyncio import Redis
 
 os.environ.setdefault("SECRET_KEY", "cart-service-test-signing-key")
@@ -15,6 +18,14 @@ from app.dependencies import get_product_client, get_redis
 from app.main import app
 from app.products import ProductNotFound, ProductServiceUnavailable
 from app.schemas import ProductSnapshot
+
+if settings.algorithm == "RS256":
+    signing_key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+    settings.jwt_public_key_b64 = b64encode(signing_key.public_key().public_bytes(
+        serialization.Encoding.PEM, serialization.PublicFormat.SubjectPublicKeyInfo,
+    )).decode("ascii")
+else:
+    signing_key = settings.secret_key
 
 PRODUCT_ID = UUID("caa9c3cf-a2d9-4b79-9c2a-0cf2e7ec78ec")
 
@@ -60,7 +71,7 @@ def access_token(user_id: UUID) -> str:
             "type": "access",
             "exp": datetime.now(UTC) + timedelta(minutes=10),
         },
-        settings.secret_key,
+        signing_key,
         algorithm=settings.algorithm,
     )
 

@@ -25,7 +25,7 @@ VALID_TYPES = {"image/jpeg", "image/png", "image/webp", "application/pdf", "text
 logger = logging.getLogger(__name__)
 
 def clean_text(value: str) -> str:
-    value = html.unescape(re.sub(r"<[^>]*>", "", value))
+    value = re.sub(r"<[^>]*>", "", html.unescape(value))
     value = "".join(ch for ch in value if ch in "\n\t" or ord(ch) >= 32)
     return value.strip()
 

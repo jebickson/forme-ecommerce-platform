@@ -58,7 +58,7 @@ async def test_customer_cannot_create_products(client, monkeypatch):
     from datetime import UTC, datetime, timedelta
 
     from app.config import settings
-    from jose import jwt
+    import jwt
 
     user_id = uuid.uuid4()
     monkeypatch.setattr(settings, "admin_user_ids", "")

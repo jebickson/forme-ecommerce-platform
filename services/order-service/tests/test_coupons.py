@@ -80,11 +80,12 @@ async def test_postgres_concurrent_reservations():
     engine = create_async_engine(url)
     sessions = async_sessionmaker(engine, expire_on_commit=False)
     users = (uuid4(), uuid4())
+    code = f"LASTONE-{uuid4().hex[:12].upper()}"
     try:
         async with engine.begin() as connection:
             await connection.run_sync(Base.metadata.create_all)
         async with sessions.begin() as db:
-            db.add(Coupon(code="LASTONE", kind="fixed", value=10, minimum=0, first_order=False,
+            db.add(Coupon(code=code, kind="fixed", value=10, minimum=0, first_order=False,
                           customer_limit=1, usage_limit=1, active=True))
             addresses = [ShippingAddress(user_id=user, recipient_name="Test", phone="123",
                          address_line1="Test", city="Test", state="Test", postal_code="123")
@@ -95,7 +96,7 @@ async def test_postgres_concurrent_reservations():
         async def reserve(index):
             async with sessions.begin() as db:
                 try:
-                    coupon, discount = await evaluate(db, users[index], "LASTONE", Decimal(100), reserve=True)
+                    coupon, discount = await evaluate(db, users[index], code, Decimal(100), reserve=True)
                 except HTTPException as error:
                     return error.detail
                 if index == 0:

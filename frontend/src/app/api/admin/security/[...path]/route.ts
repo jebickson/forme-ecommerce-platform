@@ -1,5 +1,6 @@
 import { authorizeAdmin, authenticatedBackendRequest } from "@/lib/server/auth";
 import { relayBackendResponse, userServiceUrl } from "@/lib/server/backend";
+import { readBody } from "@/lib/server/request-body";
 
 const routes = new Map([
   ["GET events", "events"], ["GET mfa", "mfa"], ["POST mfa/setup", "mfa/setup"],
@@ -16,10 +17,11 @@ async function relay(request: Request, { params }: { params: Promise<{ path: str
   const init: RequestInit = { method: request.method };
   if (request.method !== "GET") {
     init.headers = { "Content-Type": "application/json" };
-    init.body = await request.text();
-    if (new TextEncoder().encode(init.body).byteLength > 8192) {
+    const body = await readBody(request, 8192);
+    if (body === null) {
       return Response.json({ detail: "Request body is too large." }, { status: 413 });
     }
+    init.body = body;
   }
   return relayBackendResponse(await authenticatedBackendRequest(`${userServiceUrl}/admin/security/${route}${query}`, init));
 }

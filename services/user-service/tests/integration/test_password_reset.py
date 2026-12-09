@@ -2,7 +2,7 @@ import uuid
 from datetime import UTC, datetime, timedelta
 
 import pytest
-from jose import jwt
+import jwt
 from pydantic import SecretStr
 from sqlalchemy import delete, select, update
 
@@ -113,7 +113,9 @@ async def test_password_reset_invalidates_sessions_for_customer_and_admin(
     new_access = {"Authorization": "Bearer " + new["access_token"]}
     assert (await recovery.get("/auth/session", headers=new_access)).status_code == 204
     assert (await recovery.get("/admin/users/session", headers=new_access)).status_code == 200
-    assert jwt.get_unverified_claims(new["refresh_token"])["sv"] > jwt.get_unverified_claims(old["refresh_token"])["sv"]
+    assert jwt.decode(new["refresh_token"], options={"verify_signature": False})["sv"] > jwt.decode(
+        old["refresh_token"], options={"verify_signature": False}
+    )["sv"]
     assert (await recovery.get("/auth/session", headers={
         "Authorization": "Bearer " + old["refresh_token"],
     })).status_code == 401

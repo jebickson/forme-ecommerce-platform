@@ -5,7 +5,7 @@ import pytest
 from app.config import settings
 from app.models import User
 from app.services.auth import create_access_token, create_refresh_token
-from jose import jwt
+import jwt
 from pydantic import SecretStr
 
 

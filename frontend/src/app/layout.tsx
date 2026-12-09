@@ -1,5 +1,7 @@
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
+import { headers } from "next/headers";
+import { connection } from "next/server";
 
 import { Providers } from "@/components/providers";
 import { SiteFooter } from "@/components/site-footer";
@@ -23,11 +25,16 @@ export const metadata: Metadata = {
   applicationName: "JebicksonShop",
 };
 
-export default function RootLayout({ children }: Readonly<{ children: ReactNode }>) {
+export default async function RootLayout({ children }: Readonly<{ children: ReactNode }>) {
+  let nonce: string | undefined;
+  if (process.env.STRICT_CSP === "1") {
+    await connection();
+    nonce = (await headers()).get("x-csp-nonce") ?? undefined;
+  }
   return (
     <html lang="en" data-scroll-behavior="smooth" suppressHydrationWarning>
       <body className="min-h-screen bg-background font-sans text-foreground antialiased">
-        <Providers>
+        <Providers nonce={nonce}>
           <SiteHeader />
           <main className="flex-1">{children}</main>
           <SiteFooter />

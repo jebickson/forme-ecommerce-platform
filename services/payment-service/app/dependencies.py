@@ -4,7 +4,8 @@ from uuid import UUID
 import httpx
 from fastapi import Depends, HTTPException, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
-from jose import JWTError, jwt
+import jwt
+from jwt import PyJWTError
 
 from app.config import settings
 
@@ -28,7 +29,7 @@ async def get_current_user_id(
     try:
         payload = jwt.decode(
             token,
-            settings.secret_key,
+            settings.jwt_verification_key,
             algorithms=[settings.algorithm],
         )
         if payload.get("type") != "access":
@@ -37,7 +38,7 @@ async def get_current_user_id(
         if not isinstance(subject, str):
             raise _unauthorized()
         user_id = UUID(subject)
-    except (JWTError, ValueError):
+    except (PyJWTError, ValueError):
         raise _unauthorized() from None
 
     await verify_session(token)

@@ -9,7 +9,7 @@ export async function POST(): Promise<Response> {
   const headers = new Headers({ "Content-Type": "application/json" });
   if (access) headers.set("Authorization", `Bearer ${access}`);
   const response = access || refresh ? await fetchBackend(`${userServiceUrl}/auth/logout`, {
-    method: "POST", headers, body: JSON.stringify(refresh ? { refresh_token: refresh } : {}),
+    method: "POST", headers, body: refresh ? JSON.stringify({ refresh_token: refresh }) : undefined,
   }) : new Response(null, { status: 204 });
   await clearSessionCookies();
   if (!response.ok && response.status !== 401) return relayBackendResponse(response);

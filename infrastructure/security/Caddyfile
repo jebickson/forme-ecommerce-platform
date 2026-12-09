@@ -1,0 +1,18 @@
+{
+	admin off
+	persist_config off
+	skip_install_trust
+	auto_https disable_redirects
+	storage file_system {$SHOP_TLS_DATA}
+}
+
+https://localhost:{$SHOP_TLS_PORT:3443} {
+	bind 127.0.0.1
+	tls internal
+	handle /ws/support/* {
+		reverse_proxy 127.0.0.1:{$SHOP_SUPPORT_PORT:8008}
+	}
+	handle {
+		reverse_proxy 127.0.0.1:{$SHOP_FRONTEND_PORT:3000}
+	}
+}

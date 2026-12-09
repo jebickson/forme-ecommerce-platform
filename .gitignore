@@ -55,6 +55,8 @@ out/
 
 # Logs and local data
 /.local-backups/
+*.dump
+*.pgdump
 *.log
 *.sqlite3
 *.db

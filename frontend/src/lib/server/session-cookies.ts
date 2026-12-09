@@ -14,7 +14,7 @@ const cookieOptions = { httpOnly: true, secure: process.env.NODE_ENV === "produc
 
 export async function setSessionCookies(tokens: SessionTokens) {
   const store = await cookies();
-  const age = (value: number | undefined, fallback: number) => Number.isSafeInteger(value) && value! > 0 ? Math.min(value!, fallback) : fallback;
+  const age = (value: number | undefined, fallback: number) => typeof value === "number" && Number.isSafeInteger(value) && value > 0 ? Math.min(value, fallback) : fallback;
   store.set("store_access", tokens.access_token, { ...cookieOptions, maxAge: age(tokens.access_expires_in, 30 * 60) });
   store.set("store_refresh", tokens.refresh_token, { ...cookieOptions, maxAge: age(tokens.refresh_expires_in, 7 * 24 * 60 * 60) });
 }

@@ -4,7 +4,8 @@ from datetime import UTC, datetime
 from uuid import UUID
 
 from fastapi import APIRouter, HTTPException, Query, Request, Response
-from jose import JWTError, jwt
+import jwt
+from jwt import PyJWTError
 from sqlalchemy import select
 
 from app.config import settings
@@ -25,13 +26,13 @@ def _decode(token: str, kind: str) -> tuple[UUID, UUID, int] | None:
     if len(token) > 4096:
         return None
     try:
-        claims = jwt.decode(token, settings.secret_key, algorithms=[settings.algorithm],
-                            options={"require_exp": True, "require_sub": True})
+        claims = jwt.decode(token, settings.jwt_verification_key, algorithms=[settings.algorithm],
+                            options={"require": ["exp", "sub"]})
         version = claims.get("sv")
         if claims.get("type") != kind or type(version) is not int:
             return None
         return UUID(claims["sub"]), UUID(claims["sid"]), version
-    except (JWTError, ValueError, TypeError, AttributeError, KeyError):
+    except (PyJWTError, ValueError, TypeError, AttributeError, KeyError):
         return None
 
 

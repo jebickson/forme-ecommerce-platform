@@ -9,9 +9,13 @@ import {
 } from "@/lib/server/backend";
 import { userSchema } from "@/lib/server/user-schema";
 import { isSessionTokens, setSessionCookies } from "@/lib/server/session-cookies";
+import { readBody } from "@/lib/server/request-body";
 
 export async function signIn(request: Request, requireAdmin = false): Promise<Response> {
-  const payload = await request.json().catch(() => null);
+  const body = await readBody(request, 8192);
+  if (body === null) return Response.json({ detail: "Request body is too large." }, { status: 413 });
+  let payload: unknown;
+  try { payload = JSON.parse(new TextDecoder().decode(body)); } catch { payload = null; }
   const parsed = loginSchema.safeParse(payload);
   if (!parsed.success) {
     return Response.json(
