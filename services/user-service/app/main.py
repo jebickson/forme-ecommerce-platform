@@ -5,6 +5,7 @@ from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
+from redis.asyncio import Redis
 
 from app.config import settings
 from app.database import engine
@@ -15,6 +16,10 @@ from app.routers import auth, mfa, password_reset, security, session, users, wis
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    app.state.redis = Redis.from_url(
+        settings.redis_url, decode_responses=True, max_connections=20,
+        socket_connect_timeout=1.0, socket_timeout=1.0, health_check_interval=30,
+    )
     publisher = UserOutboxPublisher()
     task = asyncio.create_task(publisher.run())
     try:
@@ -24,6 +29,7 @@ async def lifespan(app: FastAPI):
         with suppress(asyncio.CancelledError):
             await task
         await publisher.close()
+        await app.state.redis.aclose()
         await engine.dispose()
 
 

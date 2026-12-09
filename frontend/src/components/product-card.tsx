@@ -7,18 +7,19 @@ import { useState } from "react";
 import { toast } from "sonner";
 
 import { FavoriteButton } from "@/components/wishlist-controls";
-import { RatingLabel } from "@/components/reviews";
+import { RatingLabel } from "@/components/rating-label";
 import { Button } from "@/components/ui/button";
 import { getStockStatus, StockAlertButton, StockBadge } from "@/components/stock-availability";
 import { ApiError, apiFetch } from "@/lib/api";
 import { formatPrice } from "@/lib/format";
+import { productImageSrc } from "@/lib/product-image";
 import { useCart } from "@/lib/use-cart";
 import type { Product } from "@/lib/types";
 
 export function ProductCard({ product, index = 0, showActions = true, trackRecommendation = false }: { product: Product; index?: number; showActions?: boolean; trackRecommendation?: boolean }) {
   const [imageFailed, setImageFailed] = useState(false);
   const { addItem, isAdding, items } = useCart();
-  const imageUrl = product.image_urls[0];
+  const imageUrl = productImageSrc(product.image_urls[0] ?? "");
   const stockStatus = getStockStatus(product);
   const inStock = stockStatus !== "out_of_stock";
   const atLimit = (items.find((line) => line.product.id === product.id)?.quantity ?? 0) >= product.stock_quantity;
@@ -59,6 +60,7 @@ export function ProductCard({ product, index = 0, showActions = true, trackRecom
           aria-label={`View ${product.name}`}
           className="absolute inset-0 z-10"
           href={`/products/${product.id}`}
+          prefetch={false}
           onClick={trackClick}
         />
         {imageUrl && !imageFailed ? (
@@ -69,7 +71,7 @@ export function ProductCard({ product, index = 0, showActions = true, trackRecom
             onError={() => setImageFailed(true)}
             sizes="(max-width: 640px) 48vw, (max-width: 1024px) 33vw, 25vw"
             src={imageUrl}
-            unoptimized
+            unoptimized={!imageUrl.startsWith("/product-images/")}
           />
         ) : (
           <div className="absolute inset-0 flex items-center justify-center">
@@ -103,6 +105,7 @@ export function ProductCard({ product, index = 0, showActions = true, trackRecom
           aria-label={`See details for ${product.name}`}
           className="absolute bottom-3 left-3 z-20 inline-flex size-10 items-center justify-center rounded-full bg-background/90 shadow-sm backdrop-blur transition hover:bg-background"
           href={`/products/${product.id}`}
+          prefetch={false}
         >
           <ArrowUpRight aria-hidden="true" className="size-4" />
         </Link>
@@ -112,6 +115,7 @@ export function ProductCard({ product, index = 0, showActions = true, trackRecom
           <Link
             className="line-clamp-1 text-sm font-medium tracking-[-0.01em] transition-colors hover:text-primary sm:text-base"
             href={`/products/${product.id}`}
+            prefetch={false}
             onClick={trackClick}
           >
             {product.name}
@@ -126,7 +130,7 @@ export function ProductCard({ product, index = 0, showActions = true, trackRecom
               "Currently unavailable"
             )}
           </p>
-          <RatingLabel id={product.id} />
+          <RatingLabel id={product.id} average={product.rating_average} count={product.rating_count} />
         </div>
         <span className="shrink-0 pt-0.5 text-right text-sm font-semibold tabular-nums">
           {formatPrice(product.price)}

@@ -1,17 +1,22 @@
 import uuid
 
-from fastapi import APIRouter, Response, status
+from fastapi import APIRouter, Request, Response, status
+from pydantic import TypeAdapter
 
+from app.catalog_cache import public_snapshot
 from app.dependencies import AdminUser, CatalogServiceDep
 from app.schemas import CategoryCreate, CategoryResponse, CategoryUpdate
 
 router = APIRouter(prefix="/categories", tags=["Categories"])
+category_list_schema = TypeAdapter(list[CategoryResponse])
 
 
 @router.get("", response_model=list[CategoryResponse])
-async def list_categories(service: CatalogServiceDep) -> list[CategoryResponse]:
-    categories = await service.list_categories()
-    return [CategoryResponse.model_validate(category) for category in categories]
+async def list_categories(request: Request, service: CatalogServiceDep) -> list[CategoryResponse]:
+    async def load() -> list[CategoryResponse]:
+        return [CategoryResponse.model_validate(category) for category in await service.list_categories()]
+
+    return await public_snapshot(request, service.session, "categories", "all", category_list_schema, load)
 
 
 @router.get("/{category_id}", response_model=CategoryResponse)

@@ -186,6 +186,8 @@ class ProductResponse(BaseModel):
     is_published: bool = True
     stock_quantity: int
     low_stock_threshold: int = 5
+    rating_average: float | None = None
+    rating_count: int | None = None
     image_urls: list[HttpUrl]
     tags: list[str]
     attributes: dict[str, str]

@@ -39,6 +39,14 @@ async def reconciliation_loop(app: FastAPI) -> None:
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    from app.dependencies import session_http_pool
+
+    async with session_http_pool(), service_lifespan(app):
+        yield
+
+
+@asynccontextmanager
+async def service_lifespan(app: FastAPI):
     order_client = OrderClient()
     app.state.order_client = order_client
     app.state.razorpay_gateway = RazorpayGateway()

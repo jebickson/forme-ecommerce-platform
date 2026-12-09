@@ -3,13 +3,15 @@ import logging
 from contextlib import asynccontextmanager, suppress
 from typing import Annotated
 
-from fastapi import Depends, FastAPI, HTTPException, status
+from fastapi import Depends, FastAPI, HTTPException, Response, status
+from prometheus_client import CONTENT_TYPE_LATEST, generate_latest
 from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import settings
 from app.database import engine, get_db
+from app.metrics import MeasureRequests, measure_database
 from app.routers import categories, inventory, products, reviews, recommendations, search, stock_alerts
 from app.review_outbox import ReviewOutboxPublisher
 from app.services.inventory import inventory_expiry_loop
@@ -20,6 +22,14 @@ logger = logging.getLogger(__name__)
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    from app.dependencies import session_http_pool
+
+    async with session_http_pool(), service_lifespan(app):
+        yield
+
+
+@asynccontextmanager
+async def service_lifespan(app: FastAPI):
     app.state.recommendation_cache = Redis.from_url(
         settings.redis_url,
         decode_responses=True,
@@ -48,6 +58,13 @@ app = FastAPI(
     version="1.0.0",
     lifespan=lifespan,
 )
+app.add_middleware(MeasureRequests)
+measure_database(engine.sync_engine)
+
+
+@app.get("/metrics", include_in_schema=False)
+async def metrics() -> Response:
+    return Response(generate_latest(), headers={"Content-Type": CONTENT_TYPE_LATEST})
 
 app.include_router(products.router)
 app.include_router(products.admin_router)

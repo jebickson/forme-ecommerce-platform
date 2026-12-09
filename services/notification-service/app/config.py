@@ -45,6 +45,7 @@ class Settings(BaseSettings):
     rabbitmq_password: SecretStr = SecretStr("forme-local-dev-password")
     domain_event_exchange: str = "forme.events"
     notification_queue: str = "forme.notification.events.v1"
+    notification_prefetch: int = Field(default=1, ge=1, le=8)
     retry_queue: str = "forme.notification.retry.10s"
     dead_letter_queue: str = "forme.notification.dead-letter.v1"
     retry_delay_ms: int = Field(default=10000, ge=100, le=300000)

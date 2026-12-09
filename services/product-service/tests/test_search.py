@@ -54,7 +54,11 @@ async def test_combined_category_stock_sale_rating_and_attributes(db_session):
     )
     assert total == 1
     assert results[0].id == wanted.id
+    assert results[0].rating_average == 5
+    assert results[0].rating_count == 1
     assert facets["categories"][0]["name"] == "Desk Lamps"
+    assert facets["ratings"][-1] == {"rating": 5, "count": 1}
+    assert facets["availability"] == {"in_stock": 1, "out_of_stock": 0}
 
 
 @pytest.mark.asyncio

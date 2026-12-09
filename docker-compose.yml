@@ -213,7 +213,7 @@ services:
       redis:
         condition: service_healthy
     healthcheck:
-      test: ["CMD", "curl", "-f", "http://localhost:8001/health"]
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8001/health', timeout=3)"]
       interval: 30s
       timeout: 10s
       retries: 3
@@ -450,6 +450,7 @@ services:
       EMAIL_RETRY_BASE_SECONDS: ${EMAIL_RETRY_BASE_SECONDS:-5}
       EMAIL_RETRY_MAX_SECONDS: ${EMAIL_RETRY_MAX_SECONDS:-900}
       EMAIL_PROVIDER: ${EMAIL_PROVIDER:-resend}
+      NOTIFICATION_PREFETCH: ${NOTIFICATION_PREFETCH:-1}
       RESEND_ENABLED: ${RESEND_ENABLED:-false}
       RESEND_API_KEY: ${RESEND_API_KEY:-}
       RESEND_FROM_EMAIL: ${RESEND_FROM_EMAIL:-onboarding@resend.dev}

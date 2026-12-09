@@ -127,7 +127,10 @@ as the active database would require a separate plan to reconcile later writes.
   fresh script nonces on the storefront and sign-in pages.
 - The backend regression suites passed 216 tests. Six authenticated HTTPS
   browser tests passed in the isolated environment. Frontend lint, TypeScript,
-  and the strict-CSP production build passed.
+  and the strict-CSP production build passed. The deployed storefront and
+  admin sign-in served HTTPS and rejected unauthenticated protected API
+  requests. A separate Chrome test intercepted the Razorpay script, checkout
+  POST and gateway frame and verified they loaded under CSP.
 - Gitleaks found no leaks in 19 commits or in the non-ignored working tree.
   npm audit and pip-audit reported zero known vulnerabilities for the checked
   dependencies. The pip audit used exact package lists from all eight final

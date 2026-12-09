@@ -14,6 +14,8 @@ engine = create_async_engine(
     hide_parameters=True,
     pool_size=5,
     max_overflow=5,
+    pool_timeout=3,
+    pool_use_lifo=True,
     pool_pre_ping=True,
 )
 

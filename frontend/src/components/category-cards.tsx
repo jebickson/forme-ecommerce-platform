@@ -1,45 +1,40 @@
-"use client";
-
-import { useQuery } from "@tanstack/react-query";
 import { ArrowUpRight, Layers3 } from "lucide-react";
 import Link from "next/link";
+import { connection } from "next/server";
+import { Suspense } from "react";
 
 import { EmptyState } from "@/components/empty-state";
 import { Skeleton } from "@/components/ui/skeleton";
-import { getCategories } from "@/lib/api";
-import { useIsClient } from "@/lib/use-is-client";
+import { fetchBackend, productServiceUrl } from "@/lib/server/backend";
+import type { Category } from "@/lib/types";
 
 const colorClasses = ["category-art-1", "category-art-2", "category-art-3", "category-art-4"];
 
 export function CategoryCards() {
-  const isClient = useIsClient();
-  const query = useQuery({
-    queryKey: ["categories"],
-    queryFn: getCategories,
-    enabled: isClient,
-  });
-
-  if (query.isPending) {
-    return (
+  return <Suspense fallback={
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         {Array.from({ length: 4 }, (_, index) => (
           <Skeleton className="h-48 rounded-3xl" key={index} />
         ))}
       </div>
-    );
-  }
+  }><CategoryList /></Suspense>;
+}
 
-  if (query.isError) {
+async function CategoryList() {
+  await connection();
+  const response = await fetchBackend(`${productServiceUrl}/categories`, { signal: AbortSignal.timeout(2000) });
+  if (!response.ok) {
     return (
       <EmptyState
-        description={query.error.message}
+        description="The categories service is temporarily unavailable. Refresh to try again."
         error
         title="Categories are unavailable"
       />
     );
   }
 
-  if (query.data.length === 0) {
+  const categories = await response.json() as Category[];
+  if (categories.length === 0) {
     return (
       <EmptyState
         description="Our collection is taking shape. Browse all products in the meantime."
@@ -50,7 +45,7 @@ export function CategoryCards() {
 
   return (
     <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-      {query.data.map((category, index) => (
+      {categories.map((category, index) => (
         <Link
           className={`category-art ${colorClasses[index % colorClasses.length]} group relative flex min-h-48 flex-col justify-between overflow-hidden rounded-3xl p-5 transition-transform duration-300 hover:-translate-y-1`}
           href={`/categories/${category.id}`}

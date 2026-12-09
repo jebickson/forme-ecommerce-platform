@@ -6,8 +6,14 @@ A Next.js storefront for considered homewares and everyday essentials. FastAPI m
 
 Use the ignored root `.env` and `.env.example` as a reference. Keep existing verified Brevo sender details and Razorpay Test Mode credentials.
 
+The hardened local storefront is available at [https://localhost:3443](https://localhost:3443).
+Use the [hardened setup and restart instructions](SECURITY.md) for an existing
+secure stack. A browser must trust the local Caddy CA before opening this URL.
+
+For a separate development stack on a host where the default ports are free:
+
 ```powershell
-docker compose up -d --wait
+docker compose -p jebicksonshop-dev up -d --wait
 Set-Location frontend
 npm ci
 npm run dev
@@ -29,10 +35,12 @@ npm run dev
 
 PostgreSQL-backed containers apply Alembic migrations at startup. Internal service identifiers, queues, storage keys, and historical references are retained for compatibility.
 
-The [hardened local setup](SECURITY.md) covers verified backups, migration and
-rollback, per-service credentials, local HTTPS, strict CSP and MFA. Use
+The [security guide](SECURITY.md) covers verified backups, migration and
+rollback, per-service credentials, local HTTPS, strict CSP, MFA and verification results. Use
 [the isolated security test stack](frontend/tests/security-e2e.md) for
 authenticated Playwright and Mailpit verification.
+
+See the [performance guide](PERFORMANCE.md) for catalog caching, monitoring and benchmark commands.
 
 ## Password recovery
 

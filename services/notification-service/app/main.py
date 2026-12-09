@@ -3,7 +3,8 @@ import logging
 from contextlib import asynccontextmanager, suppress
 from typing import Annotated
 
-from fastapi import Depends, FastAPI, HTTPException, status
+from fastapi import Depends, FastAPI, HTTPException, Response, status
+from prometheus_client import CONTENT_TYPE_LATEST, generate_latest
 from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -20,6 +21,14 @@ logger = logging.getLogger(__name__)
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    from app.dependencies import session_http_pool
+
+    async with session_http_pool(), service_lifespan(app):
+        yield
+
+
+@asynccontextmanager
+async def service_lifespan(app: FastAPI):
     contacts = UserContactClient()
     email_sender = EmailSender()
     resend_sender = ResendEmailSender()
@@ -60,6 +69,11 @@ app = FastAPI(
 )
 app.include_router(router)
 app.include_router(admin_router)
+
+
+@app.get("/metrics", include_in_schema=False)
+async def metrics() -> Response:
+    return Response(generate_latest(), headers={"Content-Type": CONTENT_TYPE_LATEST})
 
 
 @app.get("/health", tags=["Health"])

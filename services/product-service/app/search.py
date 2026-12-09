@@ -13,6 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models import Category, Product, ProductInteraction, SearchEvent, SearchPromotion, SearchSynonym
 from app.review_models import Review
+from app.schemas import ProductResponse
 
 
 def normalize_query(value: str | None) -> str:
@@ -101,7 +102,7 @@ async def query_products(
     offset: int,
     limit: int,
     include_unpublished: bool = False,
-) -> tuple[list[Product], int, dict[str, Any]]:
+) -> tuple[list[ProductResponse], int, dict[str, Any]]:
     normalized = normalize_query(query)
     synonym_values = await synonym_terms(session, normalized)
     is_postgres = session.bind is not None and session.bind.dialect.name == "postgresql"
@@ -163,45 +164,35 @@ async def query_products(
         .group_by(ProductInteraction.product_id)
         .subquery()
     )
-    base = select(Product.id).join(Category, Product.category_id == Category.id, isouter=True).join(ratings, ratings.c.product_id == Product.id, isouter=True).where(*conditions)
+    base = select(Product.id).join(Category, Product.category_id == Category.id, isouter=True).where(*conditions)
+    if rating_condition is not None:
+        base = base.join(ratings, ratings.c.product_id == Product.id, isouter=True)
     total = int(await session.scalar(select(func.count()).select_from(base.subquery())) or 0)
 
     categories_query = (
         select(Category.id, Category.name, Category.parent_id, func.count(Product.id))
         .join(Product, Product.category_id == Category.id)
-        .join(ratings, ratings.c.product_id == Product.id, isouter=True)
         .where(*conditions)
         .group_by(Category.id, Category.name, Category.parent_id)
         .order_by(Category.name)
     )
+    if rating_condition is not None:
+        categories_query = categories_query.join(ratings, ratings.c.product_id == Product.id, isouter=True)
     category_facets = [
         {"id": str(row[0]), "name": row[1], "parent_id": str(row[2]) if row[2] else None, "count": int(row[3])}
         for row in (await session.execute(categories_query)).all()
     ]
-    rating_facets = []
     facet_conditions = [condition for condition in conditions if condition is not rating_condition and condition is not availability_condition and condition is not discount_condition]
-    for star in range(1, 6):
-        count = await session.scalar(
-            select(func.count()).select_from(Product).join(ratings, ratings.c.product_id == Product.id, isouter=True)
-            .join(Category, Product.category_id == Category.id, isouter=True)
-            .where(*facet_conditions, ratings.c.avg_rating >= star, ratings.c.avg_rating < star + 1)
-        )
-        rating_facets.append({"rating": star, "count": int(count or 0)})
-
-    async def count_facet(*expressions: Any) -> int:
-        value = await session.scalar(
-            select(func.count()).select_from(Product)
-            .join(ratings, ratings.c.product_id == Product.id, isouter=True)
-            .join(Category, Product.category_id == Category.id, isouter=True)
-            .where(*facet_conditions, *expressions)
-        )
-        return int(value or 0)
-
-    in_stock_count = await count_facet(Product.stock_quantity > 0)
-    out_of_stock_count = await count_facet(Product.stock_quantity <= 0)
-    discounted_count = await count_facet(Product.compare_at_price > Product.price)
-    price_range = (await session.execute(
-        select(func.min(Product.price), func.max(Product.price)).select_from(Product)
+    aggregates = (await session.execute(
+        select(
+            func.count().filter(Product.stock_quantity > 0).label("in_stock"),
+            func.count().filter(Product.stock_quantity <= 0).label("out_of_stock"),
+            func.count().filter(Product.compare_at_price > Product.price).label("discounted"),
+            func.min(Product.price).label("minimum"),
+            func.max(Product.price).label("maximum"),
+            *(func.count().filter(ratings.c.avg_rating >= star, ratings.c.avg_rating < star + 1)
+              for star in range(1, 6)),
+        ).select_from(Product)
         .join(ratings, ratings.c.product_id == Product.id, isouter=True)
         .join(Category, Product.category_id == Category.id, isouter=True)
         .where(*facet_conditions)
@@ -221,23 +212,31 @@ async def query_products(
     else:
         order_by = [(rank + case((promoted.c.active.is_(True), 2.0), else_=0.0)).desc(), Product.created_at.desc(), Product.id] if normalized else [Product.created_at.desc(), Product.id]
     query_stmt = (
-        select(Product)
+        select(Product, func.coalesce(ratings.c.avg_rating, 0), func.coalesce(ratings.c.review_count, 0))
         .join(Category, Product.category_id == Category.id, isouter=True)
         .join(ratings, ratings.c.product_id == Product.id, isouter=True)
-        .join(popularity, popularity.c.product_id == Product.id, isouter=True)
-        .join(promoted, promoted.c.product_id == Product.id, isouter=True)
         .where(*conditions)
         .order_by(*order_by)
         .offset(offset)
         .limit(limit)
     )
-    products = list((await session.scalars(query_stmt)).all())
+    if sort == "popularity":
+        query_stmt = query_stmt.join(popularity, popularity.c.product_id == Product.id, isouter=True)
+    if sort == "relevance" and normalized:
+        query_stmt = query_stmt.join(promoted, promoted.c.product_id == Product.id, isouter=True)
+    products = [
+        ProductResponse.model_validate(product).model_copy(
+            update={"rating_average": float(average), "rating_count": count},
+        )
+        for product, average, count in (await session.execute(query_stmt)).all()
+    ]
     facets = {
         "categories": category_facets,
-        "ratings": rating_facets,
-        "availability": {"in_stock": in_stock_count, "out_of_stock": out_of_stock_count},
-        "discounted": discounted_count,
-        "price": {"minimum": str(price_range[0]) if price_range[0] is not None else None, "maximum": str(price_range[1]) if price_range[1] is not None else None},
+        "ratings": [{"rating": star, "count": count} for star, count in enumerate(aggregates[5:], 1)],
+        "availability": {"in_stock": aggregates.in_stock, "out_of_stock": aggregates.out_of_stock},
+        "discounted": aggregates.discounted,
+        "price": {"minimum": str(aggregates.minimum) if aggregates.minimum is not None else None,
+                  "maximum": str(aggregates.maximum) if aggregates.maximum is not None else None},
     }
     return products, total, facets
 

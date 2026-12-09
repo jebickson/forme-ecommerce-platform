@@ -32,7 +32,10 @@ function ReviewActions({ review }: { review: Review }) {
     setBusy(true);
     try {
       await apiFetch(url, { method: "PATCH", body: JSON.stringify({ status, response: response || undefined }) });
-      await client.invalidateQueries({ queryKey: ["reviews"] });
+      await Promise.all([
+        client.invalidateQueries({ queryKey: ["reviews"] }),
+        client.invalidateQueries({ queryKey: ["products"] }),
+      ]);
       toast.success("Moderation saved.");
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Could not save moderation.");

@@ -2,6 +2,7 @@ from typing import Annotated
 from uuid import UUID
 
 import httpx
+from contextlib import asynccontextmanager
 from fastapi import Depends, HTTPException, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 import jwt
@@ -72,9 +73,35 @@ AdminUserId = Annotated[UUID, Depends(require_admin)]
 AccessToken = Annotated[str, Depends(get_access_token)]
 
 
+_session_http: httpx.AsyncClient | None = None
+
+
+@asynccontextmanager
+async def session_http_pool():
+    global _session_http
+    async with httpx.AsyncClient(
+        timeout=httpx.Timeout(3, connect=1, pool=0.75),
+        limits=httpx.Limits(max_connections=20, max_keepalive_connections=10),
+    ) as client:
+        _session_http = client
+        try:
+            yield
+        finally:
+            _session_http = None
+
+
+@asynccontextmanager
+async def _session_connection():
+    if _session_http is not None:
+        yield _session_http
+    else:
+        async with httpx.AsyncClient(timeout=3) as client:
+            yield client
+
+
 async def verify_session(token: str) -> None:
     try:
-        async with httpx.AsyncClient(timeout=3) as client:
+        async with _session_connection() as client:
             response = await client.get(
                 settings.user_service_url.rstrip("/") + "/auth/session",
                 headers={"Authorization": f"Bearer {token}"},

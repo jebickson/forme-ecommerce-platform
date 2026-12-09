@@ -1,10 +1,12 @@
 import asyncio
 import logging
 import traceback
+from datetime import UTC, datetime
 from uuid import uuid5
 
 import aio_pika
 from aio_pika.abc import AbstractIncomingMessage, AbstractRobustConnection
+from prometheus_client import Counter, Histogram
 from pydantic import ValidationError
 
 from app.clients import UserContactClient
@@ -16,6 +18,12 @@ from app.services import NotificationService
 from app.security_email import SECURITY_EVENTS, SecurityEmailEvent, send_security_email
 
 logger = logging.getLogger(__name__)
+processing = Histogram("shop_notification_processing_seconds", "Time spent processing a notification delivery")
+event_age = Histogram(
+    "shop_notification_event_age_seconds", "Age of a timestamped notification at receipt",
+    buckets=(0.1, 0.5, 1, 5, 10, 30, 60, 300, 900, 3600),
+)
+retry_events = Counter("shop_notification_republishes", "Attempts to republish notification deliveries", ("destination",))
 
 
 class InvalidEventMetadata(ValueError):
@@ -61,7 +69,7 @@ class NotificationEventConsumer:
     async def _consume(self) -> None:
         self._connection = await aio_pika.connect_robust(rabbitmq_url(), timeout=5)
         self._channel = await self._connection.channel(publisher_confirms=True, on_return_raises=True)
-        await self._channel.set_qos(prefetch_count=1)
+        await self._channel.set_qos(prefetch_count=settings.notification_prefetch)
         exchange = await self._channel.declare_exchange(
             settings.domain_event_exchange,
             aio_pika.ExchangeType.TOPIC,
@@ -99,8 +107,17 @@ class NotificationEventConsumer:
             durable=True,
         )
         await dead_letter_queue.bind(dead_letter_exchange, routing_key=settings.dead_letter_queue)
-        await queue.consume(self._process_message, no_ack=False)
+        await queue.consume(self._measure_message, no_ack=False)
         await asyncio.Future()
+
+    async def _measure_message(self, message: AbstractIncomingMessage) -> None:
+        with processing.time():
+            timestamp = message.timestamp
+            if timestamp is not None:
+                if timestamp.tzinfo is None:
+                    timestamp = timestamp.replace(tzinfo=UTC)
+                event_age.observe(max(0, (datetime.now(UTC) - timestamp).total_seconds()))
+            await self._process_message(message)
 
     async def _process_message(self, message: AbstractIncomingMessage) -> None:
         try:
@@ -243,11 +260,13 @@ class NotificationEventConsumer:
                 delivery_mode=aio_pika.DeliveryMode.PERSISTENT,
                 message_id=message.message_id,
                 type=message.type,
+                timestamp=getattr(message, "timestamp", None),
                 headers=headers,
             ),
             routing_key=routing_key,
             mandatory=True,
         )
+        retry_events.labels("retry" if destination == settings.retry_queue else "dead_letter").inc()
 
     async def close(self) -> None:
         connection = self._connection

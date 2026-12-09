@@ -92,4 +92,7 @@ jobs:
             pip-audit -r "$RUNNER_TEMP/user-requirements.txt" --no-deps
           else
             pip-audit -r requirements.txt
+            if [ -f requirements-observability.txt ]; then
+              pip-audit -r requirements-observability.txt
+            fi
           fi

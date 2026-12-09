@@ -72,6 +72,7 @@ class ReviewOutboxPublisher:
                                     delivery_mode=aio_pika.DeliveryMode.PERSISTENT,
                                     message_id=str(event.id),
                                     type=event.event_type,
+                                    timestamp=event.created_at,
                                 ),
                                 routing_key=event.event_type,
                                 mandatory=True,

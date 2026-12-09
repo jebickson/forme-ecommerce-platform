@@ -6,7 +6,7 @@ import { connection } from "next/server";
 import { Providers } from "@/components/providers";
 import { SiteFooter } from "@/components/site-footer";
 import { SiteHeader } from "@/components/site-header";
-import { SupportLauncher } from "@/components/support-workspace";
+import { SupportLauncher } from "@/components/support-launcher";
 import "./globals.css";
 
 export const metadata: Metadata = {

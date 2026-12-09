@@ -23,14 +23,6 @@ function useSummary(id: string) {
     staleTime: 30_000, refetchOnWindowFocus: "always" });
 }
 
-export function RatingLabel({ id }: { id: string }) {
-  const { data } = useSummary(id);
-  return data ? <p className="mt-2 flex items-center gap-1 text-xs text-muted-foreground">
-    <Star aria-hidden="true" className="size-3.5 fill-primary text-primary" />
-    {data.total ? `${data.average.toFixed(1)} / 5 (${data.total})` : "No reviews yet"}
-  </p> : null;
-}
-
 function ReviewForm({ endpoint, method, review, orderId, done }: {
   endpoint: string; method: string; review?: Review; orderId?: string; done: () => void;
 }) {

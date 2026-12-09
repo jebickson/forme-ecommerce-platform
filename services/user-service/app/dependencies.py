@@ -28,16 +28,8 @@ async def get_db() -> AsyncSession:
             raise
 
 
-async def get_redis() -> aioredis.Redis:
-    client = aioredis.Redis.from_url(
-        settings.redis_url,
-        encoding="utf-8",
-        decode_responses=True,
-    )
-    try:
-        yield client
-    finally:
-        await client.aclose()
+async def get_redis(request: Request) -> aioredis.Redis:
+    return request.app.state.redis
 
 
 async def get_user_repository(

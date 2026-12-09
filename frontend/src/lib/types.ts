@@ -20,6 +20,8 @@ export type Product = {
   is_published?: boolean;
   stock_quantity: number;
   low_stock_threshold?: number;
+  rating_average?: number | null;
+  rating_count?: number | null;
   image_urls: string[];
   tags: string[];
   attributes: Record<string, string>;

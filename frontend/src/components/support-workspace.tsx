@@ -229,11 +229,3 @@ function SupportMessage({ item, admin, viewerId }: { item: Message; admin: boole
     {ownMessage && <span className="mt-1 flex items-center justify-end gap-1 text-[10px] opacity-70">{item.read_at ? "Read" : "Sent"}{item.read_at && <CheckCheck aria-label="Read" className="size-3.5" />}</span>}
   </article>;
 }
-
-export function SupportLauncher() {
-  const user = useQuery(useCurrentUserQueryOptions());
-  const tickets = useQuery({ queryKey: ["support-tickets", "launcher", user.data?.id], queryFn: () => apiFetch<TicketPage>("/api/support/tickets?limit=50"), enabled: Boolean(user.data), staleTime: 60000 });
-  if (!user.data) return null;
-  const unread = tickets.data?.items.reduce((total, ticket) => total + ticket.unread_count, 0) ?? 0;
-  return <Link href="/support" aria-label={"Customer support" + (unread ? ", " + unread + " unread" : "")} className="fixed bottom-5 right-5 z-40 flex h-12 items-center gap-2 rounded-full bg-primary px-4 text-sm font-medium text-primary-foreground shadow-lg transition hover:-translate-y-0.5 focus-visible:ring-4 focus-visible:ring-primary/30"><Headset className="size-4" /> Help{unread > 0 && <span className="flex size-5 items-center justify-center rounded-full bg-background text-[10px] text-foreground">{unread > 9 ? "9+" : unread}</span>}</Link>;
-}

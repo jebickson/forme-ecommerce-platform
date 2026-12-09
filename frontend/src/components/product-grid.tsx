@@ -26,6 +26,7 @@ export function ProductGrid({
     queryKey: ["products", filters ?? {}],
     queryFn: ({ signal }) => getProducts(filters, signal),
     enabled: isClient,
+    refetchOnWindowFocus: true,
   });
 
   if (query.isPending) {

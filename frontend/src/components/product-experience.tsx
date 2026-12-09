@@ -15,6 +15,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { getStockStatus, StockAlertButton, StockBadge } from "@/components/stock-availability";
 import { ApiError, apiFetch, useCurrentUserQueryOptions } from "@/lib/api";
 import { formatPrice } from "@/lib/format";
+import { productImageSrc } from "@/lib/product-image";
 import type { Category, Product } from "@/lib/types";
 import { FavoriteButton } from "@/components/wishlist-controls";
 import { ProductReviews } from "@/components/reviews";
@@ -90,7 +91,7 @@ export function ProductExperience({ productId }: { productId: string }) {
   }
 
   const item = product.data;
-  const imageUrl = item.image_urls[selectedImage];
+  const imageUrl = productImageSrc(item.image_urls[selectedImage] ?? "");
   const inStock = getStockStatus(item) !== "out_of_stock";
   const inBag = items.find((line) => line.product.id === item.id)?.quantity ?? 0;
   const atLimit = inBag >= item.stock_quantity;
@@ -125,10 +126,10 @@ export function ProductExperience({ productId }: { productId: string }) {
                   className="object-cover"
                   fill
                   onError={() => setImageFailed(true)}
-                  priority
+                  preload={selectedImage === 0}
                   sizes="(max-width: 1024px) 100vw, 55vw"
                   src={imageUrl}
-                  unoptimized
+                  unoptimized={!imageUrl.startsWith("/product-images/")}
                 />
               ) : (
                 <div className="absolute inset-0 flex items-center justify-center">

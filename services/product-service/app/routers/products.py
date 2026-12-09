@@ -3,7 +3,9 @@ from decimal import Decimal
 from typing import Annotated
 
 from fastapi import APIRouter, HTTPException, Query, Request, Response, status
+from pydantic import TypeAdapter
 
+from app.catalog_cache import public_snapshot
 from app.dependencies import AdminUser, CatalogServiceDep
 from app.schemas import ProductCreate, ProductPage, ProductResponse, ProductUpdate
 from app.search import query_products, record_search, normalize_query
@@ -11,6 +13,7 @@ from app.routers.search import enforce_rate_limit
 
 router = APIRouter(prefix="/products", tags=["Products"])
 admin_router = APIRouter(prefix="/admin/products", tags=["Product Administration"])
+product_page_schema = TypeAdapter(ProductPage)
 
 
 @admin_router.get("/metrics")
@@ -39,7 +42,7 @@ async def admin_list_products(
         availability=None, discounted=None, sort="newest", attributes={},
         offset=offset, limit=limit, include_unpublished=True,
     )
-    return ProductPage(items=[ProductResponse.model_validate(product) for product in products], total=total, offset=offset, limit=limit, facets=facets)
+    return ProductPage(items=products, total=total, offset=offset, limit=limit, facets=facets)
 
 
 @router.get("", response_model=ProductPage)
@@ -73,22 +76,25 @@ async def list_products(
         if not key.strip() or not value.strip():
             raise HTTPException(status_code=422, detail="Attribute names and values cannot be blank.")
         attributes[key.strip()[:60]] = value.strip()[:200]
-    products, total, facets = await query_products(
-        service.session, query=q, category_id=category_id,
-        subcategory_id=subcategory_id, min_price=min_price,
-        max_price=max_price, min_rating=min_rating,
-        availability=availability, discounted=discounted,
-        sort=sort, attributes=attributes, offset=offset, limit=limit,
-    )
-    if q and normalize_query(q):
-        await record_search(service.session, q, total)
-    return ProductPage(
-        items=[ProductResponse.model_validate(product) for product in products],
-        total=total,
-        offset=offset,
-        limit=limit,
-        facets=facets,
-    )
+    async def load() -> ProductPage:
+        products, total, facets = await query_products(
+            service.session, query=q, category_id=category_id,
+            subcategory_id=subcategory_id, min_price=min_price,
+            max_price=max_price, min_rating=min_rating,
+            availability=availability, discounted=discounted,
+            sort=sort, attributes=attributes, offset=offset, limit=limit,
+        )
+        if q and normalize_query(q):
+            await record_search(service.session, q, total)
+        return ProductPage(items=products, total=total, offset=offset, limit=limit, facets=facets)
+
+    # Keep arbitrary searches, activity-based rankings and deep pages out of Redis.
+    if (not q and not attributes and offset == 0 and limit in {4, 8, 12, 20, 24}
+            and sort in {"relevance", "newest"}
+            and all(value is None for value in (category_id, subcategory_id, min_price, max_price,
+                                                min_rating, availability, discounted))):
+        return await public_snapshot(request, service.session, "products", f"{limit}", product_page_schema, load)
+    return await load()
 
 
 @router.get("/{product_id}", response_model=ProductResponse)

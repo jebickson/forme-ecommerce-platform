@@ -23,6 +23,14 @@ logger = logging.getLogger(__name__)
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    from app.dependencies import session_http_pool
+
+    async with session_http_pool(), service_lifespan(app):
+        yield
+
+
+@asynccontextmanager
+async def service_lifespan(app: FastAPI):
     clients = OrderClients(
         cart=CartClient(
             base_url=settings.cart_service_url,

@@ -9,6 +9,9 @@ COPY requirements.txt .
 RUN python -m pip install --no-cache-dir "pip==26.3" && \
     python -m pip install --no-cache-dir -r requirements.txt
 
+COPY requirements-observability.txt .
+RUN --mount=type=cache,target=/root/.cache/pip python -m pip install --timeout 45 -r requirements-observability.txt
+
 COPY app ./app
 COPY alembic ./alembic
 COPY alembic.ini .

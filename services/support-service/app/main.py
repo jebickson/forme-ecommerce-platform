@@ -11,6 +11,14 @@ from app.routers import admin, router
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    from app.auth import session_http_pool
+
+    async with session_http_pool(), service_lifespan(app):
+        yield
+
+
+@asynccontextmanager
+async def service_lifespan(app: FastAPI):
     publisher = SupportOutboxPublisher()
     task = asyncio.create_task(publisher.run())
     try: yield

@@ -5,7 +5,7 @@ import { ArrowDownRight, ArrowRight, ArrowUpRight, Sparkles } from "lucide-react
 import { CategoryCards } from "@/components/category-cards";
 import { ProductGrid } from "@/components/product-grid";
 import { SectionHeading } from "@/components/section-heading";
-import { RecommendationShelf } from "@/components/recommendation-shelf";
+import { HomeRecommendations } from "@/components/home-recommendations";
 import { Button } from "@/components/ui/button";
 
 export default function HomePage() {
@@ -64,7 +64,7 @@ export default function HomePage() {
             alt="A calm, sunlit still life with a sculptural vase, greenery and warm wood"
             className="object-cover"
             fill
-            priority
+            preload
             sizes="(max-width: 1024px) 100vw, 56vw"
             src="/editorial-still-life.svg"
           />
@@ -149,8 +149,7 @@ export default function HomePage() {
         </div>
       </section>
 
-      <RecommendationShelf mode="home" description="A small edit shaped by what you browse, save and have enjoyed before." />
-      <RecommendationShelf mode="recently-viewed" />
+      <HomeRecommendations />
 
       <section className="page-container py-16 sm:py-20" id="story" aria-label="About JebicksonShop">
         <div className="grid gap-8 rounded-[30px] bg-primary px-6 py-10 text-primary-foreground sm:px-10 sm:py-14 lg:grid-cols-[1fr_auto] lg:items-end lg:px-14">

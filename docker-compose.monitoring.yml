@@ -1,0 +1,25 @@
+services:
+  prometheus:
+    image: prom/prometheus:${SHOP_PROMETHEUS_TAG:-latest}
+    ports:
+      - "127.0.0.1:9090:9090"
+    command: ["--config.file=/etc/prometheus/prometheus.yml", "--storage.tsdb.retention.time=3d", "--storage.tsdb.retention.size=256MB"]
+    volumes:
+      - ./infrastructure/performance/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - shop_prometheus_data:/prometheus
+  grafana:
+    image: grafana/grafana:${SHOP_GRAFANA_TAG:-latest}
+    ports:
+      - "127.0.0.1:3101:3000"
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: "${SHOP_GRAFANA_ADMIN_PASSWORD:?Set a local Grafana admin password}"
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_USERS_ALLOW_SIGN_UP: "false"
+    volumes:
+      - ./infrastructure/performance/grafana-datasource.yml:/etc/grafana/provisioning/datasources/jebicksonshop.yml:ro
+      - ./infrastructure/performance/grafana-dashboards.yml:/etc/grafana/provisioning/dashboards/jebicksonshop.yml:ro
+      - ./infrastructure/performance/dashboard.json:/var/lib/grafana/provisioned-dashboards/performance.json:ro
+      - shop_grafana_data:/var/lib/grafana
+volumes:
+  shop_prometheus_data:
+  shop_grafana_data:
