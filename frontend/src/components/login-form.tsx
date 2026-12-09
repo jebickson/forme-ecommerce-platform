@@ -20,6 +20,7 @@ export function LoginForm({ admin = false }: { admin?: boolean }) {
   const queryClient = useQueryClient();
   const [showPassword, setShowPassword] = useState(false);
   const [adminError, setAdminError] = useState("");
+  const [needsCode, setNeedsCode] = useState(false);
   const {
     register,
     handleSubmit,
@@ -43,6 +44,7 @@ export function LoginForm({ admin = false }: { admin?: boolean }) {
         router.replace(next && /^(?:\/wishlist|\/products(?:\/[a-z0-9-]+)?|\/categories(?:\/[a-z0-9-]+)?|\/)$/i.test(next) ? next : "/account");
       }
     } catch (error) {
+      if (error instanceof ApiError && error.message === "Authenticator or recovery code required.") setNeedsCode(true);
       if (admin) {
         setAdminError(error instanceof ApiError
           ? error.status === 403
@@ -96,6 +98,10 @@ export function LoginForm({ admin = false }: { admin?: boolean }) {
           Forgot password?
         </Link>
       </div>
+      {needsCode && <div>
+        <label className="form-label" htmlFor="otp">Authenticator or recovery code</label>
+        <Input id="otp" className="h-12 rounded-xl bg-background" autoComplete="one-time-code" maxLength={64} {...register("otp")} />
+      </div>}
       {adminError && <p className="field-error" role="alert">{adminError}</p>}
       <Button className="h-12 w-full rounded-xl text-sm" disabled={isSubmitting} type="submit">
         {isSubmitting ? <LoaderCircle className="size-4 animate-spin" /> : null}

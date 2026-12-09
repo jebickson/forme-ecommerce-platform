@@ -31,9 +31,9 @@ def clean_text(value: str) -> str:
 
 async def rate_limit(user_id: UUID, action: str):
     key = f"support:rate:{action}:{user_id}"
-    count = await redis.incr(key)
-    if count == 1: await redis.expire(key, 60)
-    if count > (5 if action == "ticket" else 30): raise HTTPException(429, "Please wait before sending another support request.")
+    count = await redis.eval("local n=redis.call('INCR',KEYS[1]); if n==1 then redis.call('EXPIRE',KEYS[1],60) end; return n", 1, key)
+    if count > (5 if action == "ticket" else 30):
+        raise HTTPException(429, "Please wait before sending another support request.", headers={"Retry-After": "60"})
 
 async def ticket_for(session: AsyncSession, ticket_id: UUID, user_id: UUID, is_agent: bool) -> Ticket:
     row = await session.get(Ticket, ticket_id)
@@ -367,9 +367,38 @@ async def ticket_socket(websocket: WebSocket, ticket_id: UUID):
             logger.warning("Support WebSocket subscriber failed (%s).", type(exc).__name__)
             with suppress(Exception): await websocket.close(code=1011, reason="Realtime updates unavailable")
     send_task = asyncio.create_task(sender())
+    checked_at = asyncio.get_running_loop().time()
     try:
         while True:
-            data = await websocket.receive_json()
+            delay = max(0, 30 - (asyncio.get_running_loop().time() - checked_at))
+            if delay == 0:
+                try:
+                    await websocket_user(websocket)
+                except HTTPException as exc:
+                    await websocket.close(code=4401 if exc.status_code in (401, 403) else 1011)
+                    break
+                checked_at = asyncio.get_running_loop().time()
+                delay = 30
+            try:
+                frame = await asyncio.wait_for(websocket.receive_text(), timeout=delay)
+            except TimeoutError:
+                continue
+            if len(frame.encode()) > 32768:
+                await websocket.close(code=1009)
+                break
+            try:
+                data = json.loads(frame)
+            except ValueError:
+                await websocket.send_json({"type": "error", "message": "Invalid message format."})
+                continue
+            if not isinstance(data, dict):
+                await websocket.send_json({"type": "error", "message": "Invalid message format."})
+                continue
+            if data.get("type") in {"typing", "read"}:
+                try:
+                    await rate_limit(user_id, "presence")
+                except HTTPException:
+                    continue
             if data.get("type") == "typing":
                 await publish_best_effort(str(ticket_id), {"type": "typing", "user_id": str(user_id), "active": bool(data.get("active"))})
             elif data.get("type") == "read":

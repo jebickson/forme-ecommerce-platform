@@ -153,11 +153,11 @@ class OrderService:
                     .subquery()
                 )
             )
-            buyers = select(Order.user_id).where(paid, *window).group_by(Order.user_id).subquery()
+            period_buyers = select(Order.user_id).where(paid, *window).group_by(Order.user_id).subquery()
             returning = await self._session.scalar(
-                select(func.count()).select_from(buyers).where(
+                select(func.count()).select_from(period_buyers).where(
                     select(Order.id).where(
-                        Order.user_id == buyers.c.user_id,
+                        Order.user_id == period_buyers.c.user_id,
                         Order.status == "paid",
                         Order.created_at < from_utc,
                     ).exists()
@@ -525,7 +525,7 @@ class OrderService:
             )
         request = ReservationRequest(
             reservation_id=order.id,
-            expires_at=order.reservation_expires_at,
+            expires_at=self._as_utc(order.reservation_expires_at),
             items=[
                 ReservationItem(
                     product_id=item.product_id,

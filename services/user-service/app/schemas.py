@@ -1,7 +1,7 @@
 import uuid
 from datetime import datetime
 
-from pydantic import BaseModel, EmailStr, Field, field_validator
+from pydantic import BaseModel, EmailStr, Field, SecretStr, field_validator
 
 # ─── Base ────────────────────────────────────────────────────────────────────
 
@@ -73,6 +73,20 @@ class TokenResponse(BaseModel):
     access_token: str
     refresh_token: str
     token_type: str = "bearer"
+    access_expires_in: int
+    refresh_expires_in: int
+
+
+class RefreshRequest(BaseModel):
+    refresh_token: SecretStr = Field(min_length=1, max_length=4096)
+
+
+class SessionResponse(BaseModel):
+    id: uuid.UUID
+    created_at: datetime
+    last_used_at: datetime
+    expires_at: datetime
+    current: bool
 
 
 class MessageResponse(BaseModel):

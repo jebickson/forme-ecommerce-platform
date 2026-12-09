@@ -3,6 +3,7 @@ import { z } from "zod";
 export const loginSchema = z.object({
   email: z.email({ error: "Enter a valid email address." }),
   password: z.string().min(1, "Enter your password."),
+  otp: z.string().trim().max(64).optional(),
 });
 
 export const userRegisterSchema = z.object({

@@ -29,20 +29,38 @@ export class ApiError extends Error {
   }
 }
 
+let refreshing: Promise<boolean> | undefined;
+
+function refreshBrowserSession() {
+  if (refreshing) return refreshing;
+  const rotate = () => fetch("/api/auth/refresh", { method: "POST", credentials: "same-origin" }).then((result) => result.status === 204);
+  const locks = typeof navigator !== "undefined" ? navigator.locks : undefined;
+  refreshing = (locks ? locks.request("jebicksonshop-session-refresh", rotate) : rotate())
+    .catch(() => false)
+    .finally(() => { refreshing = undefined; });
+  return refreshing;
+}
+
 export async function apiFetch<T>(
   path: string,
   init?: RequestInit,
 ): Promise<T> {
   let response: Response;
   try {
-    response = await fetch(path, {
+    const request = {
       ...init,
-      credentials: "same-origin",
+      credentials: "same-origin" as const,
       headers: {
         ...(init?.body ? { "Content-Type": "application/json" } : {}),
         ...init?.headers,
       },
-    });
+    };
+    response = await fetch(path, request);
+    if (response.status === 401 && (init?.method ?? "GET").toUpperCase() === "GET"
+      && path.startsWith("/api/") && typeof window !== "undefined") {
+      if (await refreshBrowserSession()) response = await fetch(path, request);
+      else if (path === "/api/auth/me") return null as T;
+    }
   } catch {
     throw new ApiError("Unable to reach the storefront. Check your connection.", 0);
   }

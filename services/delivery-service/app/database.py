@@ -11,7 +11,7 @@ from app.config import settings
 
 engine = create_async_engine(
     settings.database_url,
-    echo=settings.debug,
+    hide_parameters=True,
     pool_size=2,
     max_overflow=1,
     pool_pre_ping=True,

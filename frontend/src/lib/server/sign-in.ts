@@ -1,7 +1,5 @@
 import "server-only";
 
-import { cookies } from "next/headers";
-
 import { authorizeAdminToken } from "@/lib/server/auth";
 import { loginSchema } from "@/lib/schemas";
 import {
@@ -10,9 +8,7 @@ import {
   userServiceUrl,
 } from "@/lib/server/backend";
 import { userSchema } from "@/lib/server/user-schema";
-
-const accessCookie = "store_access";
-const refreshCookie = "store_refresh";
+import { isSessionTokens, setSessionCookies } from "@/lib/server/session-cookies";
 
 export async function signIn(request: Request, requireAdmin = false): Promise<Response> {
   const payload = await request.json().catch(() => null);
@@ -28,6 +24,7 @@ export async function signIn(request: Request, requireAdmin = false): Promise<Re
     username: parsed.data.email,
     password: parsed.data.password,
   });
+  if (parsed.data.otp) form.set("otp", parsed.data.otp);
   const login = await fetchBackend(`${userServiceUrl}/auth/login`, {
     method: "POST",
     headers: { "Content-Type": "application/x-www-form-urlencoded" },
@@ -36,11 +33,7 @@ export async function signIn(request: Request, requireAdmin = false): Promise<Re
   if (!login.ok) return relayBackendResponse(login);
 
   const tokens = await login.json().catch(() => null);
-  if (
-    typeof tokens?.access_token !== "string" ||
-    typeof tokens?.refresh_token !== "string" ||
-    tokens?.token_type !== "bearer"
-  ) {
+  if (!isSessionTokens(tokens)) {
     return Response.json(
       { detail: "The authentication service returned an invalid response." },
       { status: 502 },
@@ -48,7 +41,12 @@ export async function signIn(request: Request, requireAdmin = false): Promise<Re
   }
 
   const authorization = requireAdmin ? await authorizeAdminToken(tokens.access_token) : null;
-  if (authorization && "response" in authorization) return authorization.response;
+  if (authorization && "response" in authorization) {
+    await fetchBackend(`${userServiceUrl}/auth/logout`, {
+      method: "POST", headers: { Authorization: `Bearer ${tokens.access_token}` },
+    });
+    return authorization.response;
+  }
 
   let user;
   if (authorization) {
@@ -69,22 +67,6 @@ export async function signIn(request: Request, requireAdmin = false): Promise<Re
     user = parsedProfile.data;
   }
 
-  const cookieStore = await cookies();
-  const secure = process.env.NODE_ENV === "production";
-  cookieStore.set(accessCookie, tokens.access_token, {
-    httpOnly: true,
-    secure,
-    sameSite: "lax",
-    path: "/",
-    maxAge: 30 * 60,
-  });
-  cookieStore.set(refreshCookie, tokens.refresh_token, {
-    httpOnly: true,
-    secure,
-    sameSite: "lax",
-    path: "/",
-    maxAge: 7 * 24 * 60 * 60,
-  });
-
-  return Response.json(user);
+  await setSessionCookies(tokens);
+  return Response.json(user, { headers: { "Cache-Control": "no-store" } });
 }

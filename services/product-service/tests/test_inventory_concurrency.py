@@ -16,6 +16,7 @@ from sqlalchemy.schema import CreateSchema, DropSchema
 from app.database import Base
 from app.models import InventoryReservation, Product
 from app.schemas import InventoryReservationRequest
+from app.services import inventory
 from app.services.inventory import InventoryService
 
 
@@ -94,7 +95,7 @@ async def test_concurrent_reservations_do_not_oversell_or_double_deduct(pg_sessi
 
 
 @pytest.mark.asyncio
-async def test_expired_reservation_cannot_be_captured_and_duplicate_release_restores_once(pg_sessions):
+async def test_expiry_workers_restore_stock_once_and_reject_late_capture(pg_sessions, monkeypatch):
     product_id, reservation_id = await seed(pg_sessions), uuid.uuid4()
     async with pg_sessions.begin() as session:
         await InventoryService(session).reserve(reservation(product_id, reservation_id))
@@ -108,12 +109,14 @@ async def test_expired_reservation_cannot_be_captured_and_duplicate_release_rest
             await InventoryService(session).commit(reservation_id)
     assert rejected.value.status_code == 409
 
-    async def release():
-        async with pg_sessions.begin() as session:
-            return await InventoryService(session).release(reservation_id, "expired")
-
-    releases = await asyncio.wait_for(asyncio.gather(release(), release()), timeout=15)
-    assert all(result[0] == "expired" for result in releases)
-    assert sorted(result[2] for result in releases) == [0, 1]
+    monkeypatch.setattr(inventory, "AsyncSessionLocal", pg_sessions)
+    releases = await asyncio.wait_for(asyncio.gather(
+        inventory.expire_due_reservations(), inventory.expire_due_reservations()
+    ), timeout=15)
+    assert sorted(releases) == [0, 1]
     async with pg_sessions() as session:
         assert (await session.get(Product, product_id)).stock_quantity == 4
+        row = await session.scalar(select(InventoryReservation).where(
+            InventoryReservation.reservation_id == reservation_id
+        ))
+        assert row.status == "expired"

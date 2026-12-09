@@ -13,6 +13,7 @@ import {
   FileText,
   LayoutDashboard,
   LifeBuoy,
+  ShieldCheck,
   MailCheck,
   Menu,
   Package,
@@ -55,6 +56,7 @@ const navigation = [
   { href: "/admin/notifications", label: "Notifications", icon: MailCheck },
   { href: "/admin/support", label: "Customer Support", icon: LifeBuoy },
   { href: "/admin/health", label: "System health", icon: Activity },
+  { href: "/admin/security", label: "Security", icon: ShieldCheck },
 ];
 
 const AdminNavigationContext = createContext({

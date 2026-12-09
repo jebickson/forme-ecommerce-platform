@@ -86,4 +86,4 @@ async def test_sales_analytics_counts_committed_sales_only(client, auth_headers,
     entry = inventory.json()["items"][0]
     assert entry["units_sold"] == 1
     assert entry["stock_quantity"] == 0
-    assert entry["estimated_depletion_days"] == 0
+    assert entry["days_until_depletion"] == 0

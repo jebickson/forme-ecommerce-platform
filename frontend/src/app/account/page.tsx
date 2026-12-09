@@ -1,6 +1,7 @@
 "use client";
 
 import { MyReviews } from "@/components/reviews";
+import { ActiveSessions } from "@/components/active-sessions";
 import { RecommendationPrivacy } from "@/components/recommendation-privacy";
 
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -127,6 +128,8 @@ export default function AccountPage() {
         eyebrow="Your space"
         title={`Hello, ${user.first_name}.`}
       />
+
+      <div className="mb-5"><ActiveSessions /></div>
 
       <div className="grid gap-5 md:grid-cols-[0.8fr_1.2fr]">
         <section className="rounded-[24px] border border-border bg-card p-5 sm:p-6">

@@ -1,13 +1,16 @@
 import asyncio
 from contextlib import asynccontextmanager, suppress
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 
 from app.config import settings
 from app.database import engine
 from app.outbox import UserOutboxPublisher
-from app.routers import auth, password_reset, users, wishlist
+from app.request_limits import RequestBodyLimit
+from app.routers import auth, mfa, password_reset, security, session, users, wishlist
 
 
 @asynccontextmanager
@@ -33,20 +36,31 @@ app = FastAPI(
     redoc_url="/redoc",
 )
 
+app.add_middleware(RequestBodyLimit, maximum=32 * 1024)
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    allow_origins=[value.strip() for value in settings.allowed_origins.split(",") if value.strip() and value.strip() != "*"],
     allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
+    allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+    allow_headers=["Authorization", "Content-Type"],
 )
 
 app.include_router(auth.router)
+app.include_router(session.router)
+app.include_router(security.router)
+app.include_router(mfa.router)
 app.include_router(wishlist.router)
 app.include_router(password_reset.router)
 app.include_router(users.router)
 app.include_router(users.internal_router)
 app.include_router(users.admin_router)
+
+
+@app.exception_handler(RequestValidationError)
+async def validation_error(_request: Request, error: RequestValidationError) -> JSONResponse:
+    return JSONResponse({"detail": [
+        {key: item[key] for key in ("type", "loc", "msg")} for item in error.errors()
+    ]}, status_code=422, headers={"Cache-Control": "no-store"})
 
 
 @app.get("/health", tags=["Health"])

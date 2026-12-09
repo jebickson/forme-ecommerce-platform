@@ -54,6 +54,7 @@ out/
 *.tsbuildinfo
 
 # Logs and local data
+/.local-backups/
 *.log
 *.sqlite3
 *.db

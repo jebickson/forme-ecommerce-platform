@@ -22,11 +22,9 @@ async def enforce_rate_limit(request: Request) -> None:
     minute = int(__import__("time").time() // 60)
     key = f"product-search:rate:{request.client.host if request.client else 'unknown'}:{minute}"
     try:
-        count = await cache.incr(key)
-        if count == 1:
-            await cache.expire(key, 65)
+        count = await cache.eval("local n=redis.call('INCR',KEYS[1]); if n==1 then redis.call('EXPIRE',KEYS[1],65) end; return n", 1, key)
         if count > 90:
-            raise HTTPException(status_code=429, detail="Too many searches. Please wait a moment and try again.")
+            raise HTTPException(status_code=429, detail="Too many searches. Please wait a moment and try again.", headers={"Retry-After": "60"})
     except HTTPException:
         raise
     except Exception:

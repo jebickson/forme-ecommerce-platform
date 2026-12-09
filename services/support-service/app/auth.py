@@ -1,7 +1,7 @@
 from typing import Annotated
 from uuid import UUID
 import httpx
-from fastapi import Depends, HTTPException, Request, WebSocket
+from fastapi import Depends, HTTPException, WebSocket
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from jose import JWTError, jwt
 from app.config import settings
@@ -29,8 +29,8 @@ async def verify_token(token: str) -> UUID:
     if response.status_code != 204: raise HTTPException(503, "Session verification is temporarily unavailable.")
     return user_id
 
-async def current_user(request: Request, credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer)]) -> UUID:
-    token = credentials.credentials if credentials else request.cookies.get("store_access")
+async def current_user(credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer)]) -> UUID:
+    token = credentials.credentials if credentials else None
     if not token: raise HTTPException(401, "A valid access token is required.")
     return await verify_token(token)
 

@@ -42,9 +42,12 @@ async def razorpay_webhook(
             status_code=503,
             detail="Razorpay webhooks are not configured.",
         )
-    raw_body = await request.body()
-    if len(raw_body) > 1_000_000:
-        raise HTTPException(status_code=413, detail="Webhook payload is too large.")
+    body = bytearray()
+    async for chunk in request.stream():
+        if len(body) + len(chunk) > 1_000_000:
+            raise HTTPException(status_code=413, detail="Webhook payload is too large.")
+        body.extend(chunk)
+    raw_body = bytes(body)
     if signature is None or not verify_webhook_signature(
         raw_body,
         signature,
@@ -59,9 +62,17 @@ async def razorpay_webhook(
         raise HTTPException(status_code=400, detail="Invalid webhook event.")
 
     event_type = payload["event"]
-    event_id = event_id_header or hashlib.sha256(raw_body).hexdigest()
-    if len(event_id) > 64:
+    if len(event_type) > 80 or (event_id_header and len(event_id_header) > 64):
         raise HTTPException(status_code=400, detail="Invalid webhook event ID.")
+    # Only the raw body is covered by Razorpay's HMAC. Keep recognizing
+    # records created with the previous provider-header key during upgrades.
+    event_id = hashlib.sha256(raw_body).hexdigest()
+    if event_id_header:
+        prior = await session.scalar(select(WebhookEvent.id).where(
+            WebhookEvent.event_id == event_id_header, WebhookEvent.processed_at.is_not(None),
+        ))
+        if prior is not None:
+            return {"status": "duplicate"}
     webhook = await session.scalar(
         select(WebhookEvent).where(WebhookEvent.event_id == event_id)
     )

@@ -1,7 +1,22 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
-  /* config options here */
+  poweredByHeader: false,
+  async headers() {
+    return [{
+      source: "/:path*",
+      headers: [
+        { key: "X-Content-Type-Options", value: "nosniff" },
+        { key: "X-Frame-Options", value: "DENY" },
+        { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
+        { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=()" },
+        { key: "Content-Security-Policy", value: "object-src 'none'; base-uri 'self'; frame-ancestors 'none'" },
+        ...(process.env.APP_ORIGIN?.startsWith("https://") ? [{ key: "Strict-Transport-Security", value: "max-age=31536000" }] : []),
+      ],
+    }, { source: "/reset-password", headers: [{ key: "Referrer-Policy", value: "no-referrer" }] },
+    { source: "/api/auth/:path*", headers: [{ key: "Cache-Control", value: "no-store" }] },
+    { source: "/api/admin/security/:path*", headers: [{ key: "Cache-Control", value: "no-store" }] }];
+  },
   cacheComponents: true,
   partialPrefetching: true,
   turbopack: {

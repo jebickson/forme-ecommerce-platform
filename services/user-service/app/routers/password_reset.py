@@ -13,7 +13,7 @@ from sqlalchemy import func, select, update
 
 from app.config import settings
 from app.dependencies import DBSession, RedisClient
-from app.models import PasswordReset, User, UserOutboxEvent
+from app.models import AuthSession, PasswordReset, SecurityEvent, User, UserOutboxEvent
 from app.schemas import validate_password_strength
 from app.services.auth import hash_password
 
@@ -161,6 +161,11 @@ async def confirm_reset(request: Request, session: DBSession, redis: RedisClient
         raise HTTPException(status_code=400, detail=INVALID_LINK)
     user.hashed_password = await asyncio.to_thread(hash_password, data.password)
     user.session_version += 1
+    await session.execute(
+        update(AuthSession).where(AuthSession.user_id == user.id, AuthSession.revoked_at.is_(None))
+        .values(revoked_at=now)
+    )
+    session.add(SecurityEvent(kind="password_reset_completed", user_id=user.id))
     await session.execute(
         update(PasswordReset)
         .where(PasswordReset.user_id == user.id, PasswordReset.invalidated_at.is_(None))

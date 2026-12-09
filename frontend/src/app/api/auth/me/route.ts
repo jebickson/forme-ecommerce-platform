@@ -1,10 +1,11 @@
 import { authenticatedBackendRequest } from "@/lib/server/auth";
 import { relayBackendResponse, userServiceUrl } from "@/lib/server/backend";
 import { profileSchema } from "@/lib/schemas";
+import { cookies } from "next/headers";
 
 export async function GET(): Promise<Response> {
   const response = await authenticatedBackendRequest(`${userServiceUrl}/users/me`);
-  if (response.status === 401) return Response.json(null);
+  if (response.status === 401 && !(await cookies()).has("store_refresh")) return Response.json(null);
   return relayBackendResponse(response);
 }
 

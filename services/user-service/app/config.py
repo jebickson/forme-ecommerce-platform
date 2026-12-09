@@ -1,4 +1,5 @@
 from functools import lru_cache
+from typing import Literal
 
 from pydantic import Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -8,6 +9,7 @@ class Settings(BaseSettings):
     # Application
     app_name: str = "user-service"
     debug: bool = False
+    allowed_origins: str = "http://localhost:3000,http://127.0.0.1:3000"
 
     # Database
     database_url: str
@@ -17,11 +19,12 @@ class Settings(BaseSettings):
 
     # JWT
     secret_key: str
-    algorithm: str = "HS256"
+    algorithm: Literal["HS256"] = "HS256"
     access_token_expire_minutes: int = 30
     refresh_token_expire_days: int = 7
     admin_user_ids: str = ""
     support_agent_user_ids: str = ""
+    admin_mfa_key: SecretStr = SecretStr("")
     password_reset_signing_key: SecretStr = SecretStr("")
     password_reset_mail_token: SecretStr = SecretStr("")
     user_service_token: SecretStr = SecretStr("local-dev-user-service-token")

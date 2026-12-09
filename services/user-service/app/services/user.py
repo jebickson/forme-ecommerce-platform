@@ -1,3 +1,4 @@
+import asyncio
 import uuid
 
 from fastapi import HTTPException, status
@@ -6,6 +7,9 @@ from app.models import User
 from app.repositories.user import UserRepository
 from app.schemas import UserRegister, UserUpdate
 from app.services.auth import hash_password, verify_password
+
+# Public placeholder hash used only to equalize credential checks for unknown accounts.
+_PLACEHOLDER_HASH = hash_password(str(uuid.uuid4()))
 
 
 class UserService:
@@ -18,17 +22,15 @@ class UserService:
                 status_code=status.HTTP_409_CONFLICT,
                 detail="User with this email already exists",
             )
-        hashed = hash_password(data.password)
+        hashed = await asyncio.to_thread(hash_password, data.password)
         return await self.repo.create(data, hashed)
 
     async def authenticate(self, email: str, password: str) -> User:
         user = await self.repo.get_by_email(email)
-        if not user:
-            raise HTTPException(
-                status_code=status.HTTP_401_UNAUTHORIZED,
-                detail="Invalid email or password",
-            )
-        if not verify_password(password, user.hashed_password):
+        encoded = password.encode("utf-8")
+        candidate = password if len(encoded) <= 72 else "invalid oversized password"
+        valid = await asyncio.to_thread(verify_password, candidate, user.hashed_password if user else _PLACEHOLDER_HASH)
+        if not user or not valid or len(encoded) > 72:
             raise HTTPException(
                 status_code=status.HTTP_401_UNAUTHORIZED,
                 detail="Invalid email or password",

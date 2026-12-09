@@ -1,3 +1,9 @@
+x-service-security: &service-security
+  security_opt:
+    - no-new-privileges:true
+  cap_drop:
+    - ALL
+
 services:
 
   # ─── Databases ───────────────────────────────────────────
@@ -9,7 +15,7 @@ services:
       POSTGRES_USER: ${POSTGRES_USER:-postgres}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
     ports:
-      - "5432:5432"
+      - "${SHOP_BIND_IP:-127.0.0.1}:5432:5432"
     volumes:
       - postgres_users_data:/var/lib/postgresql/data
     healthcheck:
@@ -25,7 +31,7 @@ services:
       POSTGRES_USER: ${POSTGRES_USER:-postgres}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
     ports:
-      - "5433:5432"
+      - "${SHOP_BIND_IP:-127.0.0.1}:5433:5432"
     volumes:
       - postgres_products_data:/var/lib/postgresql/data
     healthcheck:
@@ -41,7 +47,7 @@ services:
       POSTGRES_USER: ${POSTGRES_USER:-postgres}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
     ports:
-      - "5434:5432"
+      - "${SHOP_BIND_IP:-127.0.0.1}:5434:5432"
     volumes:
       - postgres_orders_data:/var/lib/postgresql/data
     healthcheck:
@@ -57,7 +63,7 @@ services:
       POSTGRES_USER: ${POSTGRES_USER:-postgres}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
     ports:
-      - "5435:5432"
+      - "${SHOP_BIND_IP:-127.0.0.1}:5435:5432"
     volumes:
       - postgres_payments_data:/var/lib/postgresql/data
     healthcheck:
@@ -73,7 +79,7 @@ services:
       POSTGRES_USER: ${POSTGRES_USER:-postgres}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
     ports:
-      - "5436:5432"
+      - "${SHOP_BIND_IP:-127.0.0.1}:5436:5432"
     volumes:
       - postgres_delivery_data:/var/lib/postgresql/data
     healthcheck:
@@ -89,7 +95,7 @@ services:
       POSTGRES_USER: ${POSTGRES_USER:-postgres}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
     ports:
-      - "5437:5432"
+      - "${SHOP_BIND_IP:-127.0.0.1}:5437:5432"
     volumes:
       - postgres_notifications_data:/var/lib/postgresql/data
     healthcheck:
@@ -105,7 +111,7 @@ services:
       POSTGRES_USER: ${POSTGRES_USER:-postgres}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
     ports:
-      - "5438:5432"
+      - "${SHOP_BIND_IP:-127.0.0.1}:5438:5432"
     volumes:
       - postgres_support_data:/var/lib/postgresql/data
     healthcheck:
@@ -118,12 +124,23 @@ services:
 
   redis:
     image: redis:7-alpine
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:-}
+    command:
+      - /bin/sh
+      - -ec
+      - |
+        if [ -n "$${REDIS_PASSWORD}" ]; then
+          case "$${REDIS_PASSWORD}" in *[!0-9a-fA-F]*) exit 1 ;; esac
+          exec redis-server --requirepass "$${REDIS_PASSWORD}"
+        fi
+        exec redis-server
     ports:
-      - "6379:6379"
+      - "${SHOP_BIND_IP:-127.0.0.1}:6379:6379"
     volumes:
       - redis_data:/data
     healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
+      test: ["CMD-SHELL", "REDISCLI_AUTH=\"$${REDIS_PASSWORD}\" redis-cli ping | grep -qx PONG"]
       interval: 5s
       timeout: 5s
       retries: 5
@@ -155,8 +172,8 @@ services:
         touch /tmp/rabbitmq-app-configured
         wait "$$rabbit_pid"
     ports:
-      - "5672:5672"    # AMQP protocol
-      - "15672:15672"  # Management UI
+      - "${SHOP_BIND_IP:-127.0.0.1}:5672:5672"    # AMQP protocol
+      - "${SHOP_BIND_IP:-127.0.0.1}:15672:15672"  # Management UI
     volumes:
       - rabbitmq_data:/var/lib/rabbitmq
     healthcheck:
@@ -168,16 +185,17 @@ services:
   # ─── Services ────────────────────────────────────────────
 
   user-service:
+    <<: *service-security
     build:
       context: ./services/user-service
       dockerfile: Dockerfile
     ports:
-      - "8001:8001"
+      - "${SHOP_BIND_IP:-127.0.0.1}:8001:8001"
     environment:
       PASSWORD_RESET_SIGNING_KEY: ${PASSWORD_RESET_SIGNING_KEY:-}
       PASSWORD_RESET_MAIL_TOKEN: ${PASSWORD_RESET_MAIL_TOKEN:-}
       DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres}@postgres-users:5432/users_db
-      REDIS_URL: redis://redis:6379
+      REDIS_URL: "${REDIS_URL_BASE:-redis://redis:6379}"
       SECRET_KEY: ${SECRET_KEY:-local-dev-secret-key}
       ADMIN_USER_IDS: ${ADMIN_USER_IDS:-}
       SUPPORT_AGENT_USER_IDS: ${SUPPORT_AGENT_USER_IDS:-}
@@ -200,15 +218,16 @@ services:
       start_period: 10s
 
   product-service:
+    <<: *service-security
     build:
       context: ./services/product-service
       dockerfile: Dockerfile
     ports:
-      - "8002:8002"
+      - "${SHOP_BIND_IP:-127.0.0.1}:8002:8002"
     environment:
       USER_SERVICE_URL: http://user-service:8001
       ORDER_SERVICE_URL: http://order-service:8004
-      REDIS_URL: redis://redis:6379/2
+      REDIS_URL: "${REDIS_URL_BASE:-redis://redis:6379}/2"
       RABBITMQ_HOST: rabbitmq
       RABBITMQ_USER: ${RABBITMQ_APP_USER:-forme}
       RABBITMQ_PASSWORD: ${RABBITMQ_APP_PASSWORD:-${RABBITMQ_PASSWORD:-guest}}
@@ -231,14 +250,15 @@ services:
       start_period: 15s
 
   cart-service:
+    <<: *service-security
     build:
       context: ./services/cart-service
       dockerfile: Dockerfile
     ports:
-      - "8003:8003"
+      - "${SHOP_BIND_IP:-127.0.0.1}:8003:8003"
     environment:
       USER_SERVICE_URL: http://user-service:8001
-      REDIS_URL: redis://redis:6379/1
+      REDIS_URL: "${REDIS_URL_BASE:-redis://redis:6379}/1"
       PRODUCT_SERVICE_URL: http://product-service:8002
       SECRET_KEY: ${SECRET_KEY:-local-dev-secret-key}
       ALGORITHM: ${ALGORITHM:-HS256}
@@ -257,11 +277,12 @@ services:
       start_period: 10s
 
   order-service:
+    <<: *service-security
     build:
       context: ./services/order-service
       dockerfile: Dockerfile
     ports:
-      - "8004:8004"
+      - "${SHOP_BIND_IP:-127.0.0.1}:8004:8004"
     environment:
       USER_SERVICE_URL: http://user-service:8001
       DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres}@postgres-orders:5432/orders_db
@@ -311,11 +332,12 @@ services:
       start_period: 15s
 
   payment-service:
+    <<: *service-security
     build:
       context: ./services/payment-service
       dockerfile: Dockerfile
     ports:
-      - "8005:8005"
+      - "${SHOP_BIND_IP:-127.0.0.1}:8005:8005"
     environment:
       USER_SERVICE_URL: http://user-service:8001
       DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres}@postgres-payments:5432/payments_db
@@ -349,11 +371,12 @@ services:
       start_period: 15s
 
   delivery-service:
+    <<: *service-security
     build:
       context: ./services/delivery-service
       dockerfile: Dockerfile
     ports:
-      - "8006:8006"
+      - "${SHOP_BIND_IP:-127.0.0.1}:8006:8006"
     environment:
       USER_SERVICE_URL: http://user-service:8001
       ORDER_DELIVERY_TOKEN: ${ORDER_DELIVERY_TOKEN:-}
@@ -385,15 +408,16 @@ services:
     image: axllent/mailpit:latest
     command: ["--smtp", "0.0.0.0:1025", "--listen", "0.0.0.0:8025"]
     ports:
-      - "1025:1025"
-      - "8025:8025"
+      - "${SHOP_BIND_IP:-127.0.0.1}:1025:1025"
+      - "${SHOP_BIND_IP:-127.0.0.1}:8025:8025"
 
   notification-service:
+    <<: *service-security
     build:
       context: ./services/notification-service
       dockerfile: Dockerfile
     ports:
-      - "8007:8007"
+      - "${SHOP_BIND_IP:-127.0.0.1}:8007:8007"
     environment:
       PASSWORD_RESET_MAIL_TOKEN: ${PASSWORD_RESET_MAIL_TOKEN:-}
       DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres}@postgres-notifications:5432/notifications_db
@@ -453,11 +477,12 @@ services:
       start_period: 15s
 
   support-service:
+    <<: *service-security
     build:
       context: ./services/support-service
       dockerfile: Dockerfile
     ports:
-      - "8008:8008"
+      - "${SHOP_BIND_IP:-127.0.0.1}:8008:8008"
     environment:
       DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres}@postgres-support:5432/support_db
       SECRET_KEY: ${SECRET_KEY:-local-dev-secret-key}
@@ -467,7 +492,7 @@ services:
       USER_SERVICE_URL: http://user-service:8001
       ORDER_SERVICE_URL: http://order-service:8004
       INTERNAL_SERVICE_TOKEN: ${INTERNAL_SERVICE_TOKEN:-local-dev-internal-token}
-      REDIS_URL: redis://redis:6379/6
+      REDIS_URL: "${REDIS_URL_BASE:-redis://redis:6379}/6"
       RABBITMQ_HOST: rabbitmq
       RABBITMQ_PORT: 5672
       RABBITMQ_USER: ${RABBITMQ_APP_USER:-forme}
