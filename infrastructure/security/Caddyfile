@@ -3,7 +3,13 @@
 	persist_config off
 	skip_install_trust
 	auto_https disable_redirects
+	metrics
 	storage file_system {$SHOP_TLS_DATA}
+}
+
+http://127.0.0.1:{$SHOP_CADDY_METRICS_PORT:9188} {
+	bind 127.0.0.1
+	metrics /metrics
 }
 
 https://localhost:{$SHOP_TLS_PORT:3443} {

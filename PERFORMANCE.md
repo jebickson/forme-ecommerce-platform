@@ -147,18 +147,6 @@ processing duration, retry destinations and age for timestamped messages.
 Container CPU and memory can be sampled using `docker stats --no-stream`.
 Keep metrics and dashboard ports private.
 
-The optional [monitoring Compose file](docker-compose.monitoring.yml) adds
-Prometheus and Grafana on loopback ports 9090 and 3101. Start only the two
-monitoring containers alongside the hardened stack. Set an independent admin
-password through `SHOP_GRAFANA_ADMIN_PASSWORD` before starting it.
-
-```powershell
-docker compose -p ecommerce-platform --env-file .env --env-file .local-backups/security-tools/.env.local-security -f docker-compose.yml -f docker-compose.secure.yml -f docker-compose.monitoring.yml up -d --no-deps prometheus grafana
-```
-
-Prometheus retains up to three days or 256 MB of metrics. Grafana provisions a
-local dashboard with request latency, errors, database latency, Redis hit rate,
-notification processing and service resource usage. The monitoring profile can
-be left stopped on memory-constrained machines. When installing service
-dependencies outside Docker, install `requirements-observability.txt` alongside
-the normal requirements for Product and Notification Services.
+The optional observability profile extends these metrics to all eight services.
+See [MONITORING.md](MONITORING.md) for startup, local dashboard addresses,
+retention, and shutdown instructions.

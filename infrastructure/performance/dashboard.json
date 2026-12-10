@@ -164,7 +164,7 @@
       },
       "targets": [
         {
-          "expr": "process_resident_memory_bytes{job=~\"catalog|notifications\"}",
+          "expr": "process_resident_memory_bytes{service=~\"product-service|notification-service\"}",
           "refId": "A"
         }
       ]
@@ -218,7 +218,7 @@
       },
       "targets": [
         {
-          "expr": "rate(process_cpu_seconds_total{job=~\"catalog|notifications\"}[5m])",
+          "expr": "rate(process_cpu_seconds_total{service=~\"product-service|notification-service\"}[5m])",
           "refId": "A"
         }
       ]

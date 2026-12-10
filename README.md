@@ -41,6 +41,7 @@ rollback, per-service credentials, local HTTPS, strict CSP, MFA and verification
 authenticated Playwright and Mailpit verification.
 
 See the [performance guide](PERFORMANCE.md) for catalog caching, monitoring and benchmark commands.
+See [MONITORING.md](MONITORING.md) for optional local telemetry, dashboard URLs and alert rules.
 
 ## Password recovery
 

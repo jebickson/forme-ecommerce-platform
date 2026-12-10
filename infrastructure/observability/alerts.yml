@@ -1,0 +1,55 @@
+groups:
+  - name: local-shop
+    interval: 15s
+    rules:
+      - alert: TargetDown
+        expr: up{job=~"application|rabbitmq|caddy|docker"} == 0
+        for: 45s
+        labels: {severity: critical}
+      - alert: ServiceNotReady
+        expr: shop_service_ready == 0 or shop_dependency_up == 0
+        for: 1m
+        labels: {severity: critical}
+      - alert: HighContainerCPU
+        expr: rate(shop_container_cpu_seconds_total[3m]) > 0.9
+        for: 3m
+        labels: {severity: warning}
+      - alert: HighContainerMemory
+        expr: shop_container_memory_bytes > 367001600 or shop_docker_memory_ratio > 0.8
+        for: 4m
+        labels: {severity: warning}
+      - alert: HighAPIErrorRate
+        expr: |
+          (sum by (service) (rate(shop_http_request_duration_seconds_count{status=~"5.."}[5m]))
+          / sum by (service) (rate(shop_http_request_duration_seconds_count[5m]))) > 0.05
+          and sum by (service) (increase(shop_http_request_duration_seconds_count{status=~"5.."}[5m])) >= 5
+        for: 2m
+        labels: {severity: warning}
+      - alert: SlowAPI
+        expr: |
+          histogram_quantile(0.95, sum by (service, le) (rate(shop_http_request_duration_seconds_bucket[5m]))) > 1
+          and sum by (service) (increase(shop_http_request_duration_seconds_count[5m])) >= 10
+        for: 3m
+        labels: {severity: warning}
+      - alert: PostgreSQLConnectionsHigh
+        expr: shop_postgres_connections / shop_postgres_max_connections > 0.80
+        for: 3m
+        labels: {severity: warning}
+      - alert: RabbitMQBacklog
+        expr: rabbitmq_detailed_queue_messages_ready{queue!~".*dead-letter.*"} > 50
+        for: 2m
+        labels: {severity: warning}
+      - alert: DeadLetterQueueGrowing
+        expr: delta(rabbitmq_detailed_queue_messages_ready{queue=~".*dead-letter.*"}[5m]) > 0
+        for: 30s
+        labels: {severity: warning}
+      - alert: PaymentFailures
+        expr: shop_domain_records_last_hour{service="payment-service",status="failed"} >= 3
+        for: 2m
+        labels: {severity: warning}
+      - alert: NotificationFailures
+        expr: |
+          shop_domain_records_last_hour{service="notification-service",status=~"failed|bounced"} >= 3
+          or increase(shop_notification_republishes_total{destination="dead_letter"}[10m]) > 0
+        for: 1m
+        labels: {severity: warning}

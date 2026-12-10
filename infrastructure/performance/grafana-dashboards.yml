@@ -5,3 +5,8 @@ providers:
     allowUiUpdates: false
     options:
       path: /var/lib/grafana/provisioned-dashboards
+  - name: JebicksonShop Observability
+    type: file
+    allowUiUpdates: false
+    options:
+      path: /var/lib/grafana/observability-dashboards

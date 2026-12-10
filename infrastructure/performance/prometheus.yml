@@ -2,9 +2,41 @@ global:
   scrape_interval: 15s
   scrape_timeout: 5s
 scrape_configs:
-  - job_name: catalog
+  - job_name: application
     static_configs:
+      - targets: ["user-service:8001"]
+        labels: {service: "user-service"}
       - targets: ["product-service:8002"]
-  - job_name: notifications
-    static_configs:
+        labels: {service: "product-service"}
+      - targets: ["cart-service:8003"]
+        labels: {service: "cart-service"}
+      - targets: ["order-service:8004"]
+        labels: {service: "order-service"}
+      - targets: ["payment-service:8005"]
+        labels: {service: "payment-service"}
+      - targets: ["delivery-service:8006"]
+        labels: {service: "delivery-service"}
       - targets: ["notification-service:8007"]
+        labels: {service: "notification-service"}
+      - targets: ["support-service:8008"]
+        labels: {service: "support-service"}
+  - job_name: rabbitmq
+    static_configs:
+      - targets: ["rabbitmq:15692"]
+  - job_name: rabbitmq-queues
+    metrics_path: /metrics/detailed
+    params:
+      family: [queue_coarse_metrics, queue_consumer_count]
+    static_configs:
+      - targets: ["rabbitmq:15692"]
+  - job_name: caddy
+    static_configs:
+      - targets: ["host.docker.internal:9188"]
+  - job_name: docker
+    static_configs:
+      - targets: ["host.docker.internal:9187"]
+rule_files: [/etc/prometheus/alerts.yml]
+alerting:
+  alertmanagers:
+    - static_configs:
+        - targets: ["alertmanager:9093"]

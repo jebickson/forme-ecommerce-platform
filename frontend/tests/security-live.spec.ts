@@ -125,6 +125,40 @@ test("the HTTPS browser connects to support with the correct session", async ({ 
   }
 });
 
+test("system health is visible only to administrators", async ({ browser, page }) => {
+  test.setTimeout(60_000);
+  const customer = await contextFor(browser, "customer");
+  const admin = await contextFor(browser, "admin");
+  try {
+    expect((await page.request.get("/api/admin/health")).status()).toBe(401);
+    expect((await customer.request.get("/api/admin/health")).status()).toBe(403);
+    const response = await admin.request.get("/api/admin/health");
+    expect(response.status()).toBe(200);
+    const health = await response.json();
+    expect(health.services).toHaveLength(8);
+    expect(health.services.map((service: { name: string }) => service.name)).toContain("Support Service");
+    if (process.env.SECURITY_E2E_MONITORING === "1") {
+      await expect.poll(async () => {
+        const metrics = await (await admin.request.get("/api/admin/health")).json();
+        return {
+          servicesWithoutUptime: metrics.services
+            .filter((service: { uptime_seconds: number | null }) => service.uptime_seconds === null)
+            .map((service: { name: string }) => service.name),
+          rabbitmq: metrics.infrastructure.find((item: { name: string }) => item.name === "RabbitMQ")?.status,
+        };
+      }, { timeout: 45_000 }).toEqual({ servicesWithoutUptime: [], rabbitmq: "healthy" });
+    }
+    const dashboard = await admin.newPage();
+    await dashboard.goto("/admin/health");
+    await expect(dashboard.getByRole("heading", { name: "System health" })).toBeVisible();
+    await expect(dashboard.getByRole("heading", { name: "Infrastructure" })).toBeVisible();
+    await expect(dashboard.getByRole("heading", { name: "Recent incidents" })).toBeVisible();
+  } finally {
+    await customer.close();
+    await admin.close();
+  }
+});
+
 test("cross-origin and oversized changes are denied without altering the active account", async ({ browser }) => {
   const customer = await contextFor(browser, "customer");
   try {

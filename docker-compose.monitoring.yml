@@ -1,25 +1,161 @@
+x-logging: &bounded-logging
+  driver: json-file
+  options:
+    max-size: "5m"
+    max-file: "2"
+x-observed-service: &observed-service
+  environment: &observability-environment
+    PYTHONPATH: /app:/observability
+    SHOP_TRACE_SAMPLE_RATE: "${SHOP_TRACE_SAMPLE_RATE:-0.1}"
+  volumes:
+    - ./infrastructure/observability/runtime:/observability:ro
+    - "${SHOP_OBSERVABILITY_DATA:-./.local-backups/observability-main}/logs:/observability-logs"
+  logging: *bounded-logging
+
 services:
+  user-service:
+    <<: *observed-service
+    environment:
+      <<: *observability-environment
+      SHOP_OBSERVE_SERVICE: user-service
+    command: ["sh", "-c", "alembic upgrade head && exec uvicorn shop_observe:application --host 0.0.0.0 --port 8001 --no-access-log"]
+  product-service:
+    <<: *observed-service
+    environment:
+      <<: *observability-environment
+      SHOP_OBSERVE_SERVICE: product-service
+    command: ["sh", "-c", "alembic upgrade head && exec uvicorn shop_observe:application --host 0.0.0.0 --port 8002 --no-access-log"]
+  cart-service:
+    <<: *observed-service
+    environment:
+      <<: *observability-environment
+      SHOP_OBSERVE_SERVICE: cart-service
+    command: ["sh", "-c", "exec uvicorn shop_observe:application --host 0.0.0.0 --port 8003 --no-access-log"]
+  order-service:
+    <<: *observed-service
+    environment:
+      <<: *observability-environment
+      SHOP_OBSERVE_SERVICE: order-service
+    command: ["sh", "-c", "alembic upgrade head && exec uvicorn shop_observe:application --host 0.0.0.0 --port 8004 --no-access-log"]
+  payment-service:
+    <<: *observed-service
+    environment:
+      <<: *observability-environment
+      SHOP_OBSERVE_SERVICE: payment-service
+    command: ["sh", "-c", "alembic upgrade head && exec uvicorn shop_observe:application --host 0.0.0.0 --port 8005 --no-access-log"]
+  delivery-service:
+    <<: *observed-service
+    environment:
+      <<: *observability-environment
+      SHOP_OBSERVE_SERVICE: delivery-service
+    command: ["sh", "-c", "alembic upgrade head && exec uvicorn shop_observe:application --host 0.0.0.0 --port 8006 --no-access-log"]
+  notification-service:
+    <<: *observed-service
+    environment:
+      <<: *observability-environment
+      SHOP_OBSERVE_SERVICE: notification-service
+    command: ["sh", "-c", "alembic upgrade head && exec uvicorn shop_observe:application --host 0.0.0.0 --port 8007 --no-access-log"]
+  support-service:
+    <<: *observed-service
+    environment:
+      <<: *observability-environment
+      SHOP_OBSERVE_SERVICE: support-service
+    command: ["sh", "-c", "alembic upgrade head && exec uvicorn shop_observe:application --host 0.0.0.0 --port 8008 --no-access-log --ws-max-size 32768"]
   prometheus:
+    profiles: [observability]
     image: prom/prometheus:${SHOP_PROMETHEUS_TAG:-latest}
-    ports:
-      - "127.0.0.1:9090:9090"
+    ports: ["127.0.0.1:${SHOP_PROMETHEUS_PORT:-9090}:9090"]
     command: ["--config.file=/etc/prometheus/prometheus.yml", "--storage.tsdb.retention.time=3d", "--storage.tsdb.retention.size=256MB"]
+    mem_limit: 256m
+    cpus: 0.5
+    logging: *bounded-logging
     volumes:
       - ./infrastructure/performance/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./infrastructure/observability/alerts.yml:/etc/prometheus/alerts.yml:ro
       - shop_prometheus_data:/prometheus
   grafana:
+    profiles: [observability]
     image: grafana/grafana:${SHOP_GRAFANA_TAG:-latest}
-    ports:
-      - "127.0.0.1:3101:3000"
+    ports: ["127.0.0.1:${SHOP_GRAFANA_PORT:-3101}:3000"]
     environment:
       GF_SECURITY_ADMIN_PASSWORD: "${SHOP_GRAFANA_ADMIN_PASSWORD:?Set a local Grafana admin password}"
       GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
       GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_AUTH_ANONYMOUS_ENABLED: "false"
+    mem_limit: 320m
+    cpus: 0.5
+    logging: *bounded-logging
     volumes:
       - ./infrastructure/performance/grafana-datasource.yml:/etc/grafana/provisioning/datasources/jebicksonshop.yml:ro
       - ./infrastructure/performance/grafana-dashboards.yml:/etc/grafana/provisioning/dashboards/jebicksonshop.yml:ro
       - ./infrastructure/performance/dashboard.json:/var/lib/grafana/provisioned-dashboards/performance.json:ro
+      - ./infrastructure/observability/dashboards:/var/lib/grafana/observability-dashboards:ro
       - shop_grafana_data:/var/lib/grafana
+  loki:
+    profiles: [observability]
+    image: grafana/loki:${SHOP_LOKI_TAG:-latest}
+    command: ["-config.file=/etc/loki/shop.yaml"]
+    mem_limit: 320m
+    cpus: 0.5
+    logging: *bounded-logging
+    volumes:
+      - ./infrastructure/observability/loki.yml:/etc/loki/shop.yaml:ro
+      - shop_loki_data:/loki
+  alloy:
+    profiles: [observability]
+    image: grafana/alloy:${SHOP_ALLOY_TAG:-latest}
+    command: ["run", "--storage.path=/var/lib/alloy/data", "/etc/alloy/shop.alloy"]
+    mem_limit: 160m
+    cpus: 0.3
+    logging: *bounded-logging
+    volumes:
+      - ./infrastructure/observability/logs.alloy:/etc/alloy/shop.alloy:ro
+      - "${SHOP_OBSERVABILITY_DATA:-./.local-backups/observability-main}/logs:/observability-logs:ro"
+      - shop_alloy_data:/var/lib/alloy/data
+  jaeger:
+    profiles: [observability]
+    image: jaegertracing/jaeger:${SHOP_JAEGER_TAG:-latest}
+    command: ["--config=/etc/jaeger/shop.yml"]
+    environment:
+      OTEL_TRACES_EXPORTER: "none"
+    ports: ["127.0.0.1:${SHOP_JAEGER_PORT:-16686}:16686"]
+    mem_limit: 224m
+    cpus: 0.5
+    logging: *bounded-logging
+    volumes:
+      - ./infrastructure/observability/jaeger.yml:/etc/jaeger/shop.yml:ro
+  alertmanager:
+    profiles: [observability]
+    image: prom/alertmanager:${SHOP_ALERTMANAGER_TAG:-latest}
+    ports: ["127.0.0.1:${SHOP_ALERTMANAGER_PORT:-9093}:9093"]
+    command: ["--config.file=/etc/alertmanager/shop.yml", "--storage.path=/alertmanager", "--data.retention=72h", "--cluster.listen-address="]
+    mem_limit: 112m
+    cpus: 0.25
+    logging: *bounded-logging
+    volumes:
+      - ./infrastructure/observability/alertmanager.yml:/etc/alertmanager/shop.yml:ro
+      - shop_alerts_data:/alertmanager
+  incident-history:
+    profiles: [observability]
+    image: python:3.12-slim
+    user: "1000:1000"
+    command: ["python", "/observability/incidents.py"]
+    ports: ["127.0.0.1:${SHOP_INCIDENT_PORT:-9190}:9190"]
+    mem_limit: 48m
+    cpus: 0.15
+    logging: *bounded-logging
+    volumes:
+      - ./infrastructure/observability/runtime:/observability:ro
+      - "${SHOP_OBSERVABILITY_DATA:-./.local-backups/observability-main}/incidents:/incidents"
+  rabbitmq:
+    volumes:
+      - ./infrastructure/observability/rabbitmq-plugins:/etc/rabbitmq/enabled_plugins:ro
+    logging: *bounded-logging
+
 volumes:
   shop_prometheus_data:
   shop_grafana_data:
+  shop_loki_data:
+  shop_alloy_data:
+  shop_alerts_data:
