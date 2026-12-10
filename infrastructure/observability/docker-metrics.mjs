@@ -1,5 +1,7 @@
 import { execFile } from "node:child_process";
+import { readFile } from "node:fs/promises";
 import { createServer } from "node:http";
+import path from "node:path";
 import { promisify } from "node:util";
 
 const project = process.argv[2] ?? "ecommerce-platform";
@@ -53,10 +55,42 @@ async function collect() {
   }
 }
 
-createServer((request, response) => {
+async function backupMetrics() {
+  if (project !== "ecommerce-platform" && !process.env.SHOP_BACKUP_CONTROL_DIR) return "";
+  const directory = process.env.SHOP_BACKUP_CONTROL_DIR ?? path.resolve(".local-backups", "disaster-recovery", "control");
+  try {
+    const state = JSON.parse(await readFile(path.join(directory, "state.json"), "utf8"));
+    const lines = [];
+    const add = (name, value) => { if (Number.isFinite(value)) lines.push("shop_backup_" + name + " " + value); };
+    add("worker_timestamp_seconds", state.last_checked);
+    add("repository_bytes", state.used_bytes);
+    add("repository_limit_bytes", state.limit_bytes);
+    add("free_disk_bytes", state.free_bytes);
+    add("min_disk_bytes", state.min_free_bytes);
+    add("failures_total", state.failures);
+    add("last_database_timestamp_seconds", state.last_db ?? 0);
+    add("last_file_timestamp_seconds", state.last_files ?? 0);
+    if (state.integrity) add("integrity_success", Number(state.integrity.success === true));
+    if (state.recovery) {
+      add("recovery_success", Number(state.recovery.success === true));
+      add("recovery_duration_seconds", state.recovery.duration_seconds);
+    }
+    for (const kind of ["db", "files", "full"]) {
+      const latest = state.history.find((item) => item.kind === kind);
+      if (!latest) continue;
+      add(`last_attempt_success{kind="${kind}"}`, Number(latest.success === true));
+      add(`duration_seconds{kind="${kind}"}`, latest.duration_seconds);
+    }
+    return lines.join("\n") + "\n";
+  } catch {
+    return "";
+  }
+}
+
+createServer(async (request, response) => {
   if (request.url !== "/metrics" || request.method !== "GET") {
     response.writeHead(404).end();
     return;
   }
-  response.writeHead(200, { "Content-Type": "text/plain; version=0.0.4; charset=utf-8" }).end(snapshot);
+  response.writeHead(200, { "Content-Type": "text/plain; version=0.0.4; charset=utf-8" }).end(snapshot + await backupMetrics());
 }).listen(9187, "127.0.0.1", collect);

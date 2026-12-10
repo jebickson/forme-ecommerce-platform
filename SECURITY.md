@@ -7,15 +7,16 @@ for authentication and Mailpit tests.
 
 ## Hardened local deployment
 
-1. Back up each PostgreSQL database with `pg_dump -Fc`. Verify SHA-256 and
-   complete archive decoding with `pg_restore --file=/dev/null`. Rehearse
-   restoration into a disposable PostgreSQL instance. Keep the old image tags
-   and a protected copy of the current configuration.
-2. Run pending migrations as the existing database bootstrap owners. User
-   revision `b4c5d6e7f809` adds session, administrator MFA and audit tables.
-   Use the base Compose configuration and the new service image, for example
-   `docker compose run --rm --no-deps --entrypoint alembic user-service upgrade head`.
-   Check `alembic current` and `alembic heads` before changing runtime roles.
+1. Use the encrypted [backup procedure](BACKUP.md) and rehearse recovery into
+   disposable volumes. Keep the previous image digests and protected configuration.
+2. Run main-data migrations through `infrastructure/backup/backup.py migrate user`
+   or select the affected service. The migration command verifies an encrypted
+   backup before using the database bootstrap account. User revision `b4c5d6e7f809`
+   adds session, administrator MFA and audit tables. Verify Alembic revisions
+   before changing runtime roles or restarting services. The hardened and
+   monitoring startup paths check that revisions already match application
+   heads. Bootstrap brand-new empty development databases with the base
+   Compose profile before adopting the hardened profile.
 3. From the repository root, provision the runtime accounts:
 
    ```powershell

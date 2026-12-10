@@ -18,13 +18,13 @@ services:
     environment:
       <<: *observability-environment
       SHOP_OBSERVE_SERVICE: user-service
-    command: ["sh", "-c", "alembic upgrade head && exec uvicorn shop_observe:application --host 0.0.0.0 --port 8001 --no-access-log"]
+    command: ["sh", "-c", "alembic current --check-heads && exec uvicorn shop_observe:application --host 0.0.0.0 --port 8001 --no-access-log"]
   product-service:
     <<: *observed-service
     environment:
       <<: *observability-environment
       SHOP_OBSERVE_SERVICE: product-service
-    command: ["sh", "-c", "alembic upgrade head && exec uvicorn shop_observe:application --host 0.0.0.0 --port 8002 --no-access-log"]
+    command: ["sh", "-c", "alembic current --check-heads && exec uvicorn shop_observe:application --host 0.0.0.0 --port 8002 --no-access-log"]
   cart-service:
     <<: *observed-service
     environment:
@@ -36,31 +36,31 @@ services:
     environment:
       <<: *observability-environment
       SHOP_OBSERVE_SERVICE: order-service
-    command: ["sh", "-c", "alembic upgrade head && exec uvicorn shop_observe:application --host 0.0.0.0 --port 8004 --no-access-log"]
+    command: ["sh", "-c", "alembic current --check-heads && exec uvicorn shop_observe:application --host 0.0.0.0 --port 8004 --no-access-log"]
   payment-service:
     <<: *observed-service
     environment:
       <<: *observability-environment
       SHOP_OBSERVE_SERVICE: payment-service
-    command: ["sh", "-c", "alembic upgrade head && exec uvicorn shop_observe:application --host 0.0.0.0 --port 8005 --no-access-log"]
+    command: ["sh", "-c", "alembic current --check-heads && exec uvicorn shop_observe:application --host 0.0.0.0 --port 8005 --no-access-log"]
   delivery-service:
     <<: *observed-service
     environment:
       <<: *observability-environment
       SHOP_OBSERVE_SERVICE: delivery-service
-    command: ["sh", "-c", "alembic upgrade head && exec uvicorn shop_observe:application --host 0.0.0.0 --port 8006 --no-access-log"]
+    command: ["sh", "-c", "alembic current --check-heads && exec uvicorn shop_observe:application --host 0.0.0.0 --port 8006 --no-access-log"]
   notification-service:
     <<: *observed-service
     environment:
       <<: *observability-environment
       SHOP_OBSERVE_SERVICE: notification-service
-    command: ["sh", "-c", "alembic upgrade head && exec uvicorn shop_observe:application --host 0.0.0.0 --port 8007 --no-access-log"]
+    command: ["sh", "-c", "alembic current --check-heads && exec uvicorn shop_observe:application --host 0.0.0.0 --port 8007 --no-access-log"]
   support-service:
     <<: *observed-service
     environment:
       <<: *observability-environment
       SHOP_OBSERVE_SERVICE: support-service
-    command: ["sh", "-c", "alembic upgrade head && exec uvicorn shop_observe:application --host 0.0.0.0 --port 8008 --no-access-log --ws-max-size 32768"]
+    command: ["sh", "-c", "alembic current --check-heads && exec uvicorn shop_observe:application --host 0.0.0.0 --port 8008 --no-access-log --ws-max-size 32768"]
   prometheus:
     profiles: [observability]
     image: prom/prometheus:${SHOP_PROMETHEUS_TAG:-latest}

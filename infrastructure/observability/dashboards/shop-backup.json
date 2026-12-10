@@ -1,0 +1,195 @@
+{
+  "uid": "shop-backup",
+  "title": "Backup and recovery",
+  "tags": [
+    "JebicksonShop",
+    "backup"
+  ],
+  "schemaVersion": 39,
+  "timezone": "browser",
+  "refresh": "1m",
+  "panels": [
+    {
+      "type": "timeseries",
+      "title": "Backup snapshot age (hours)",
+      "id": 1,
+      "datasource": {
+        "type": "prometheus",
+        "uid": "shop-prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "(time()-shop_backup_last_database_timestamp_seconds)/3600",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "shop-prometheus"
+          }
+        },
+        {
+          "refId": "B",
+          "expr": "(time()-shop_backup_last_file_timestamp_seconds)/3600",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "shop-prometheus"
+          }
+        }
+      ]
+    },
+    {
+      "type": "timeseries",
+      "title": "Backup duration (seconds)",
+      "id": 2,
+      "datasource": {
+        "type": "prometheus",
+        "uid": "shop-prometheus"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 0,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "shop_backup_duration_seconds",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "shop-prometheus"
+          }
+        }
+      ]
+    },
+    {
+      "type": "timeseries",
+      "title": "Backup and restore checks",
+      "id": 3,
+      "datasource": {
+        "type": "prometheus",
+        "uid": "shop-prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 8,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "shop_backup_last_attempt_success",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "shop-prometheus"
+          }
+        },
+        {
+          "refId": "B",
+          "expr": "shop_backup_integrity_success",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "shop-prometheus"
+          }
+        },
+        {
+          "refId": "C",
+          "expr": "shop_backup_recovery_success",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "shop-prometheus"
+          }
+        }
+      ]
+    },
+    {
+      "type": "timeseries",
+      "title": "Repository usage and capacity (bytes)",
+      "id": 4,
+      "datasource": {
+        "type": "prometheus",
+        "uid": "shop-prometheus"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 8,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "shop_backup_repository_bytes",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "shop-prometheus"
+          }
+        },
+        {
+          "refId": "B",
+          "expr": "shop_backup_repository_limit_bytes",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "shop-prometheus"
+          }
+        }
+      ]
+    },
+    {
+      "type": "timeseries",
+      "title": "Total failed attempts",
+      "id": 5,
+      "datasource": {
+        "type": "prometheus",
+        "uid": "shop-prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 16,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "shop_backup_failures_total",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "shop-prometheus"
+          }
+        }
+      ]
+    },
+    {
+      "type": "timeseries",
+      "title": "Restore duration (seconds)",
+      "id": 6,
+      "datasource": {
+        "type": "prometheus",
+        "uid": "shop-prometheus"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 16,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "shop_backup_recovery_duration_seconds",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "shop-prometheus"
+          }
+        }
+      ]
+    }
+  ]
+}

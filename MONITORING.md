@@ -81,6 +81,10 @@ fixed set of metrics and incident fields with private, no-store caching.
 
 ## Alert rules
 
+Backup age, worker activity, failures, repository space and integrity checks
+appear in the provisioned **Backup and recovery** dashboard. See
+[BACKUP.md](BACKUP.md) for the scheduled worker and alert prerequisites.
+
 | Alert | Trigger |
 | --- | --- |
 | Target down | Scrape fails for 45 seconds |

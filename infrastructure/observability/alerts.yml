@@ -53,3 +53,22 @@ groups:
           or increase(shop_notification_republishes_total{destination="dead_letter"}[10m]) > 0
         for: 1m
         labels: {severity: warning}
+      - alert: BackupFailed
+        expr: shop_backup_last_attempt_success == 0
+        for: 10m
+        labels: {severity: warning}
+      - alert: BackupMissing
+        expr: |
+          ((time() - shop_backup_last_database_timestamp_seconds > 22500)
+          or (time() - shop_backup_last_file_timestamp_seconds > 87300)
+          or (time() - shop_backup_worker_timestamp_seconds > 900))
+        for: 10m
+        labels: {severity: critical}
+      - alert: BackupStorageLow
+        expr: shop_backup_repository_bytes >= shop_backup_repository_limit_bytes or shop_backup_free_disk_bytes < shop_backup_min_disk_bytes
+        for: 10m
+        labels: {severity: warning}
+      - alert: BackupIntegrityFailed
+        expr: shop_backup_integrity_success == 0 or shop_backup_recovery_success == 0
+        for: 5m
+        labels: {severity: critical}

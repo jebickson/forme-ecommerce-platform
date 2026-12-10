@@ -10,6 +10,7 @@ import {
   ChevronLeft,
   ChevronRight,
   CreditCard,
+  DatabaseBackup,
   FileText,
   LayoutDashboard,
   LifeBuoy,
@@ -56,6 +57,7 @@ const navigation = [
   { href: "/admin/notifications", label: "Notifications", icon: MailCheck },
   { href: "/admin/support", label: "Customer Support", icon: LifeBuoy },
   { href: "/admin/health", label: "System health", icon: Activity },
+  { href: "/admin/backup", label: "Backup and recovery", icon: DatabaseBackup },
   { href: "/admin/security", label: "Security", icon: ShieldCheck },
 ];
 

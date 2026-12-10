@@ -39,6 +39,9 @@ jobs:
         run: bash infrastructure/ci/backend.sh
         env:
           SERVICE: ${{ matrix.service }}
+      - name: Verify backup safety guards
+        if: matrix.service == 'user'
+        run: python -m unittest discover -s infrastructure/backup -v
 
   integration:
     name: Frontend, Compose and integration

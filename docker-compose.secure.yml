@@ -23,6 +23,7 @@ services:
       BROKER_NOTIFICATION_PASSWORD: "${HARDENED_BROKER_NOTIFICATION_PASSWORD:?Run infrastructure/security/Initialize-LocalSecurity.ps1 first}"
       BROKER_SUPPORT_PASSWORD: "${HARDENED_BROKER_SUPPORT_PASSWORD:?Run infrastructure/security/Initialize-LocalSecurity.ps1 first}"
   user-service:
+    command: ["sh", "-c", "alembic current --check-heads && exec uvicorn app.main:app --host 0.0.0.0 --port 8001"]
     environment:
       REDIS_URL: "redis://:${HARDENED_REDIS_PASSWORD:?Initialize hardened credentials}@redis:6379"
       ALGORITHM: RS256
@@ -36,6 +37,7 @@ services:
       ADMIN_MFA_KEY: "${HARDENED_ADMIN_MFA_KEY:?Run infrastructure/security/Initialize-LocalSecurity.ps1 first}"
       ALLOWED_ORIGINS: ${SHOP_BROWSER_ORIGIN:-https://localhost:3443}
   product-service:
+    command: ["sh", "-c", "alembic current --check-heads && exec uvicorn app.main:app --host 0.0.0.0 --port 8002"]
     environment:
       REDIS_URL: "redis://:${HARDENED_REDIS_PASSWORD:?Initialize hardened credentials}@redis:6379/2"
       ALGORITHM: RS256
@@ -54,6 +56,7 @@ services:
       JWT_PUBLIC_KEY_B64: "${HARDENED_JWT_PUBLIC_KEY_B64:?Run infrastructure/security/Initialize-LocalSecurity.ps1 first}"
       SECRET_KEY: "unused-only-with-rs256"
   order-service:
+    command: ["sh", "-c", "alembic current --check-heads && exec uvicorn app.main:app --host 0.0.0.0 --port 8004"]
     environment:
       ALGORITHM: RS256
       JWT_PUBLIC_KEY_B64: "${HARDENED_JWT_PUBLIC_KEY_B64:?Run infrastructure/security/Initialize-LocalSecurity.ps1 first}"
@@ -69,6 +72,7 @@ services:
       INVOICE_SERVICE_TOKEN: "${HARDENED_INVOICE_SERVICE_TOKEN:?Run infrastructure/security/Initialize-LocalSecurity.ps1 first}"
       INTERNAL_SERVICE_TOKEN: "unused-only-with-directional-credentials"
   payment-service:
+    command: ["sh", "-c", "alembic current --check-heads && exec uvicorn app.main:app --host 0.0.0.0 --port 8005"]
     environment:
       ALGORITHM: RS256
       JWT_PUBLIC_KEY_B64: "${HARDENED_JWT_PUBLIC_KEY_B64:?Run infrastructure/security/Initialize-LocalSecurity.ps1 first}"
@@ -80,6 +84,7 @@ services:
       ORDER_REFUND_TOKEN: "${HARDENED_ORDER_REFUND_TOKEN:?Run infrastructure/security/Initialize-LocalSecurity.ps1 first}"
       DECLARE_DELIVERY_QUEUE: "false"
   delivery-service:
+    command: ["sh", "-c", "alembic current --check-heads && exec uvicorn app.main:app --host 0.0.0.0 --port 8006"]
     environment:
       ALGORITHM: RS256
       JWT_PUBLIC_KEY_B64: "${HARDENED_JWT_PUBLIC_KEY_B64:?Run infrastructure/security/Initialize-LocalSecurity.ps1 first}"
@@ -89,6 +94,7 @@ services:
       RABBITMQ_PASSWORD: "${HARDENED_BROKER_DELIVERY_PASSWORD:?Run infrastructure/security/Initialize-LocalSecurity.ps1 first}"
       ORDER_DELIVERY_TOKEN: "${HARDENED_ORDER_DELIVERY_TOKEN:?Run infrastructure/security/Initialize-LocalSecurity.ps1 first}"
   notification-service:
+    command: ["sh", "-c", "alembic current --check-heads && exec uvicorn app.main:app --host 0.0.0.0 --port 8007"]
     environment:
       ALGORITHM: RS256
       JWT_PUBLIC_KEY_B64: "${HARDENED_JWT_PUBLIC_KEY_B64:?Run infrastructure/security/Initialize-LocalSecurity.ps1 first}"
@@ -101,6 +107,7 @@ services:
       INVOICE_SERVICE_TOKEN: "${HARDENED_INVOICE_SERVICE_TOKEN:?Run infrastructure/security/Initialize-LocalSecurity.ps1 first}"
       PUBLIC_FRONTEND_URL: ${SHOP_BROWSER_ORIGIN:-https://localhost:3443}
   support-service:
+    command: ["sh", "-c", "alembic current --check-heads && exec uvicorn app.main:app --host 0.0.0.0 --port 8008 --ws-max-size 32768"]
     environment:
       REDIS_URL: "redis://:${HARDENED_REDIS_PASSWORD:?Initialize hardened credentials}@redis:6379/6"
       ALGORITHM: RS256

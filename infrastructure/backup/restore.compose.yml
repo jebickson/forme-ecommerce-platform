@@ -1,0 +1,39 @@
+# Recovery never publishes ports, launches application services, or reuses source volumes.
+services:
+  postgres-users:
+    ports: !reset []
+  postgres-products:
+    ports: !reset []
+  postgres-orders:
+    ports: !reset []
+  postgres-payments:
+    ports: !reset []
+  postgres-delivery:
+    ports: !reset []
+  postgres-notifications:
+    ports: !reset []
+  postgres-support:
+    ports: !reset []
+  redis:
+    ports: !reset []
+  rabbitmq:
+    ports: !reset []
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "check_running"]
+      interval: 5s
+      timeout: 8s
+      retries: 20
+  restore-invoices:
+    image: redis:7-alpine
+    volumes: [invoice_files_data:/var/lib/jebicksonshop/invoices]
+  restore-support:
+    image: redis:7-alpine
+    volumes: [support_attachments_data:/var/lib/jebicksonshop/support]
+  restore-grafana:
+    image: redis:7-alpine
+    volumes: [recovered_grafana_data:/var/lib/grafana]
+networks:
+  default:
+    internal: true
+volumes:
+  recovered_grafana_data:

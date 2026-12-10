@@ -1,0 +1,37 @@
+rule_files:
+  - /rules/alerts.yml
+evaluation_interval: 1m
+tests:
+  - interval: 1m
+    input_series:
+      - series: 'shop_backup_last_attempt_success{kind="db"}'
+        values: '0+0x20'
+      - series: 'shop_backup_last_database_timestamp_seconds'
+        values: '0+0x20'
+      - series: 'shop_backup_last_file_timestamp_seconds'
+        values: '0+0x20'
+      - series: 'shop_backup_worker_timestamp_seconds'
+        values: '0+0x26'
+      - series: 'shop_backup_repository_bytes'
+        values: '100+0x20'
+      - series: 'shop_backup_repository_limit_bytes'
+        values: '100+0x20'
+      - series: 'shop_backup_integrity_success'
+        values: '0+0x20'
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: BackupFailed
+        exp_alerts:
+          - exp_labels: {kind: db, severity: warning}
+      - eval_time: 10m
+        alertname: BackupStorageLow
+        exp_alerts:
+          - exp_labels: {severity: warning}
+      - eval_time: 5m
+        alertname: BackupIntegrityFailed
+        exp_alerts:
+          - exp_labels: {severity: critical}
+      - eval_time: 26m
+        alertname: BackupMissing
+        exp_alerts:
+          - exp_labels: {severity: critical}

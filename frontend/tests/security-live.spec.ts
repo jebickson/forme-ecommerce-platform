@@ -159,6 +159,33 @@ test("system health is visible only to administrators", async ({ browser, page }
   }
 });
 
+test("backup status and requests are restricted to administrators", async ({ browser, page }) => {
+  const customer = await contextFor(browser, "customer");
+  const admin = await contextFor(browser, "admin");
+  try {
+    expect((await page.request.get("/api/admin/backup")).status()).toBe(401);
+    expect((await customer.request.get("/api/admin/backup")).status()).toBe(403);
+    expect((await customer.request.post("/api/admin/backup", { headers: sameOrigin })).status()).toBe(403);
+    const status = await admin.request.get("/api/admin/backup");
+    if (process.env.SECURITY_E2E_BACKUP === "1") {
+      expect(status.status()).toBe(200);
+      const result = await status.json();
+      expect(result.history.length).toBeGreaterThan(0);
+      expect(Object.keys(result.history[0])).not.toContain("snapshot");
+      expect((await admin.request.post("/api/admin/backup", { headers: sameOrigin })).status()).toBe(202);
+      expect((await admin.request.post("/api/admin/backup", { headers: sameOrigin })).status()).toBe(409);
+      const dashboard = await admin.newPage();
+      await dashboard.goto("/admin/backup");
+      await expect(dashboard.getByRole("heading", { name: "Backup and recovery" })).toBeVisible();
+      await expect(dashboard.getByRole("heading", { name: "Backup history" })).toBeVisible();
+    } else {
+      expect(status.status()).toBe(503);
+    }
+  } finally {
+    await Promise.all([customer.close(), admin.close()]);
+  }
+});
+
 test("isolated checkout captures through the mock gateway and notifies the owner", async ({ browser }) => {
   test.skip(process.env.SHOP_CI_CHECKOUT !== "1", "Requires the CI-only payment gateway.");
   test.setTimeout(90_000);

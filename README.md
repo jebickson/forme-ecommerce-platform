@@ -7,6 +7,8 @@ A Next.js storefront for considered homewares and everyday essentials. FastAPI m
 
 ## Local startup
 
+See [BACKUP.md](BACKUP.md) for encrypted local backups, the approval-controlled six-hour Google Drive schedule, and offline password storage. [DISASTER_RECOVERY.md](DISASTER_RECOVERY.md) covers isolated restores, application probes, and private file and queue recovery.
+
 Use Node 22 and Python 3.12 for development. See [CICD.md](CICD.md) for
 the local checks, isolated CI stack, release and rollback procedures.
 
