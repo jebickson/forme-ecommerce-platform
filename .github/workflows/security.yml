@@ -1,15 +1,26 @@
 name: Security checks
 
-on: [push, pull_request]
+on:
+  push:
+    branches: [main]
+    paths-ignore: ['**/*.md', 'LICENSE']
+  pull_request:
+    paths-ignore: ['**/*.md', 'LICENSE']
+  workflow_dispatch:
+
+concurrency:
+  group: security-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
 
 permissions:
   contents: read
 
 jobs:
   secrets:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
         with:
           fetch-depth: 0
           persist-credentials: false
@@ -24,31 +35,33 @@ jobs:
         run: docker run --rm -e GIT_CONFIG_COUNT=1 -e GIT_CONFIG_KEY_0=safe.directory -e GIT_CONFIG_VALUE_0=/repo --mount "type=bind,src=$PWD,dst=/repo,readonly" ghcr.io/gitleaks/gitleaks:v8.24.3 git --redact --no-banner /repo
 
   frontend-dependencies:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
     defaults:
       run:
         working-directory: frontend
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
         with:
           persist-credentials: false
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@6044e13b5dc448c55e2357c09f80417699197238 # v6.2.0
         with:
           node-version: 22
       - run: npm audit --audit-level=high
 
   python-source:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
         with:
           persist-credentials: false
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@a309ff8b426b58ec0e2a45f0f869d46889d02405 # v6.2.0
         with:
           python-version: '3.12'
       - name: Review Bandit findings
         run: |
-          python -m pip install bandit
+          python -m pip install 'bandit==1.9.4'
           status=0
           bandit -r services/*/app -f json -o "$RUNNER_TEMP/bandit.json" || status=$?
           test "$status" -lt 2
@@ -68,16 +81,17 @@ jobs:
           PY
 
   python-dependencies:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
     strategy:
       fail-fast: false
       matrix:
         service: [user, product, cart, order, payment, delivery, notification, support]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
         with:
           persist-credentials: false
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@a309ff8b426b58ec0e2a45f0f869d46889d02405 # v6.2.0
         with:
           python-version: '3.12'
       - name: Audit runtime dependencies
@@ -85,9 +99,9 @@ jobs:
         env:
           AUDIT_SERVICE: ${{ matrix.service }}
         run: |
-          python -m pip install pip-audit
+          python -m pip install 'pip-audit==2.10.0'
           if [ "$AUDIT_SERVICE" = user ]; then
-            python -m pip install poetry poetry-plugin-export
+            python -m pip install 'poetry==2.2.1' 'poetry-plugin-export==1.9.0'
             poetry export --only main --without-hashes -o "$RUNNER_TEMP/user-requirements.txt"
             pip-audit -r "$RUNNER_TEMP/user-requirements.txt" --no-deps
           else

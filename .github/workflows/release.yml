@@ -1,0 +1,110 @@
+name: Prepare or publish release
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Semantic version, e.g. v1.2.3 or v1.2.3-rc.1'
+        required: true
+        type: string
+      publish:
+        description: Create the Git tag and GitHub release
+        type: boolean
+        default: false
+      images:
+        description: Also publish the eight scanned images to GHCR
+        type: boolean
+        default: false
+      confirmation:
+        description: 'For publication, type PUBLISH followed by the version'
+        type: string
+
+permissions: {}
+
+concurrency:
+  group: shop-release
+  cancel-in-progress: false
+
+jobs:
+  prepare:
+    if: github.ref_name == github.event.repository.default_branch
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify checks and prepare source archive
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ inputs.version }}
+          APPROVAL: ${{ inputs.confirmation }}
+          PUBLISH: ${{ inputs.publish }}
+          PUBLISH_IMAGES: ${{ inputs.images }}
+          PUBLISH_ENABLED: ${{ vars.RELEASE_PUBLISH_ENABLED }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        run: |
+          if [[ "$PUBLISH" == true && "$PUBLISH_ENABLED" != true ]]; then
+            echo 'Publication is disabled. Configure the release environment and approval gate first.'
+            exit 1
+          fi
+          bash infrastructure/ci/release.sh prepare
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: release-checksums
+          path: |
+            ${{ runner.temp }}/shop-release/SHA256SUMS
+            ${{ runner.temp }}/shop-release/release-notes.md
+          retention-days: 3
+
+  publish:
+    needs: prepare
+    if: inputs.publish && vars.RELEASE_PUBLISH_ENABLED == 'true'
+    environment: release
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    permissions:
+      contents: write
+      actions: read
+      packages: write
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Recreate verified source archive
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ inputs.version }}
+          APPROVAL: ${{ inputs.confirmation }}
+          PUBLISH: 'true'
+          PUBLISH_IMAGES: ${{ inputs.images }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        run: bash infrastructure/ci/release.sh prepare
+      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
+        if: inputs.images
+      - name: Generate image build configuration
+        if: inputs.images
+        run: python3 infrastructure/ci/bake.py > "$RUNNER_TEMP/shop-bake.json"
+      - uses: docker/bake-action@5be5f02ff8819ecd3092ea6b2e6261c31774f2b4 # v6.10.0
+        if: inputs.images
+        with:
+          source: .
+          files: ${{ runner.temp }}/shop-bake.json
+          load: true
+          provenance: false
+      - name: Scan release images
+        if: inputs.images
+        run: python3 infrastructure/ci/scan-images.py
+      - name: Publish approved artifacts
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ inputs.version }}
+          APPROVAL: ${{ inputs.confirmation }}
+          PUBLISH: 'true'
+          PUBLISH_IMAGES: ${{ inputs.images }}
+        run: bash infrastructure/ci/release.sh publish

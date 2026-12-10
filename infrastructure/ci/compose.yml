@@ -1,0 +1,22 @@
+services:
+  user-service:
+    image: shop-ci/user-service:local
+  product-service:
+    image: shop-ci/product-service:local
+  cart-service:
+    image: shop-ci/cart-service:local
+  order-service:
+    image: shop-ci/order-service:local
+  payment-service:
+    image: shop-ci/payment-service:local
+    environment:
+      PYTHONPATH: /app:/ci
+    command: ["sh", "-c", "alembic upgrade head && exec uvicorn ci_gateway:app --app-dir /ci --host 0.0.0.0 --port 8005"]
+    volumes:
+      - ./infrastructure/ci/ci_gateway.py:/ci/ci_gateway.py:ro
+  delivery-service:
+    image: shop-ci/delivery-service:local
+  notification-service:
+    image: shop-ci/notification-service:local
+  support-service:
+    image: shop-ci/support-service:local

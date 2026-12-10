@@ -5,7 +5,7 @@ import { expect, test, type Browser, type BrowserContext } from "@playwright/tes
 const baseURL = process.env.SECURITY_E2E_ORIGIN ?? "http://localhost:13208";
 const ignoreHTTPSErrors = baseURL === "https://localhost:13443";
 const userService = "http://127.0.0.1:18201";
-const authDir = "playwright/.auth/security";
+const authDir = process.env.SHOP_CI_CHECKOUT === "1" ? "playwright/.auth/security-ci" : "playwright/.auth/security";
 const sameOrigin = { Origin: baseURL };
 const mailpit = "http://127.0.0.1:18225";
 
@@ -156,6 +156,78 @@ test("system health is visible only to administrators", async ({ browser, page }
   } finally {
     await customer.close();
     await admin.close();
+  }
+});
+
+test("isolated checkout captures through the mock gateway and notifies the owner", async ({ browser }) => {
+  test.skip(process.env.SHOP_CI_CHECKOUT !== "1", "Requires the CI-only payment gateway.");
+  test.setTimeout(90_000);
+  const customer = await contextFor(browser, "customer");
+  const admin = await contextFor(browser, "admin");
+  const outsider = await contextFor(browser, "other-customer");
+  try {
+    const confirmationCount = async () => {
+      const response = await customer.request.get(mailpit + "/api/v1/messages?limit=100");
+      expect(response.status()).toBe(200);
+      const result = await response.json() as { messages: { Subject: string; To: { Address: string }[] }[] };
+      return result.messages.filter((message) => message.Subject === "Payment confirmed"
+        && message.To.some(({ Address }) => Address === "security-e2e-customer@example.com")).length;
+    };
+    const previousConfirmations = await confirmationCount();
+    const sku = randomUUID();
+    const product = await admin.request.post("/api/admin/products", {
+      headers: sameOrigin,
+      data: {
+        name: "CI checkout mug", description: null, sku, price: 420, stock_quantity: 4,
+        category_id: null, image_urls: [],
+      },
+    });
+    expect(product.status()).toBe(201);
+    const address = await customer.request.post("/api/addresses", {
+      headers: sameOrigin,
+      data: {
+        recipient_name: "CI Fixture", phone: "+919123456789", address_line1: "12 Garden Lane",
+        city: "Bengaluru", state: "Karnataka", postal_code: "560001", country: "India", is_default: true,
+      },
+    });
+    expect([200, 201]).toContain(address.status());
+    const cart = await customer.request.post("/api/cart/items", {
+      headers: sameOrigin, data: { product_id: (await product.json()).id, quantity: 1 },
+    });
+    expect(cart.status()).toBe(200);
+    const orderResponse = await customer.request.post("/api/orders", {
+      headers: { ...sameOrigin, "Idempotency-Key": randomUUID() },
+      data: { address_id: (await address.json()).id },
+    });
+    expect(orderResponse.status()).toBe(201);
+    const { order } = await orderResponse.json();
+    const foreignOrder = await outsider.request.get(`/api/orders/${order.id}`);
+    expect([403, 404]).toContain(foreignOrder.status());
+
+    const checkoutResponse = await customer.request.post(`/api/payments/orders/${order.id}/checkout`, {
+      headers: { ...sameOrigin, "Idempotency-Key": randomUUID() },
+    });
+    expect(checkoutResponse.status()).toBe(201);
+    const checkout = await checkoutResponse.json();
+    expect(checkout.gateway_order_id).toMatch(/^order_ci_/);
+    expect(checkout.currency).toBe("INR");
+    expect(checkout.amount_paise).toBe(Math.round(Number(order.subtotal) * 100));
+    expect(checkout.amount_paise).toBe(42_000);
+
+    const paymentId = `pay_ci_${checkout.gateway_order_id}`;
+    const verification = await customer.request.post("/api/payments/verify", {
+      headers: sameOrigin,
+      data: {
+        razorpay_order_id: checkout.gateway_order_id, razorpay_payment_id: paymentId,
+        razorpay_signature: createHmac("sha256", "fixture-only")
+          .update(`${checkout.gateway_order_id}|${paymentId}`).digest("hex"),
+      },
+    });
+    expect(verification.status()).toBe(200);
+    expect(await verification.json()).toMatchObject({ status: "paid", order_id: order.id });
+    await expect.poll(confirmationCount, { timeout: 30_000 }).toBe(previousConfirmations + 1);
+  } finally {
+    await Promise.all([customer.close(), admin.close(), outsider.close()]);
   }
 });
 

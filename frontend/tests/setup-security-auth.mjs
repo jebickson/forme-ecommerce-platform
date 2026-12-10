@@ -3,7 +3,8 @@ import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright";
 
-const authDir = new URL("../playwright/.auth/security/", import.meta.url);
+const fixture = process.env.SHOP_CI_CHECKOUT === "1" ? "security-ci" : "security";
+const authDir = new URL(`../playwright/.auth/${fixture}/`, import.meta.url);
 const envFile = new URL("stack.env", authDir);
 const userService = "http://127.0.0.1:18201";
 const storefront = process.env.SECURITY_E2E_ORIGIN ?? "http://localhost:13208";
@@ -65,7 +66,7 @@ if (process.argv.includes("--register")) {
   }
   console.log("Three isolated accounts are registered.");
 } else {
-  const browser = await chromium.launch({ channel: "chrome" });
+  const browser = await chromium.launch({ channel: process.env.CI ? undefined : "chrome" });
   try {
     for (const { role, email, password } of accounts) {
       const context = await browser.newContext({ baseURL: storefront, ignoreHTTPSErrors: isolatedTls });

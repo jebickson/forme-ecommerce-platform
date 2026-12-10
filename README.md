@@ -1,8 +1,14 @@
 # JebicksonShop
 
+[![Platform CI](https://github.com/jebickson/forme-ecommerce-platform/actions/workflows/ci.yml/badge.svg)](https://github.com/jebickson/forme-ecommerce-platform/actions/workflows/ci.yml)
+[![Security checks](https://github.com/jebickson/forme-ecommerce-platform/actions/workflows/security.yml/badge.svg)](https://github.com/jebickson/forme-ecommerce-platform/actions/workflows/security.yml)
+
 A Next.js storefront for considered homewares and everyday essentials. FastAPI microservices own their domain data and exchange durable events through RabbitMQ.
 
 ## Local startup
+
+Use Node 22 and Python 3.12 for development. See [CICD.md](CICD.md) for
+the local checks, isolated CI stack, release and rollback procedures.
 
 Use the ignored root `.env` and `.env.example` as a reference. Keep existing verified Brevo sender details and Razorpay Test Mode credentials.
 

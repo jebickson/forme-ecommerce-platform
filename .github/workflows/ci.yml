@@ -1,0 +1,88 @@
+name: Platform CI
+
+on:
+  push:
+    branches: [main]
+    paths-ignore: ['**/*.md', 'LICENSE']
+  pull_request:
+    paths-ignore: ['**/*.md', 'LICENSE']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}-${{ github.event_name }}
+  cancel-in-progress: true
+
+jobs:
+  backend:
+    name: Backend (${{ matrix.service }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        service: [user, product, cart, order, payment, delivery, notification, support]
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a309ff8b426b58ec0e2a45f0f869d46889d02405 # v6.2.0
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: |
+            services/${{ matrix.service }}-service/*requirements*.txt
+            services/${{ matrix.service }}-service/poetry.lock
+      - name: Run service tests
+        run: bash infrastructure/ci/backend.sh
+        env:
+          SERVICE: ${{ matrix.service }}
+
+  integration:
+    name: Frontend, Compose and integration
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@6044e13b5dc448c55e2357c09f80417699197238 # v6.2.0
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Install locked npm dependencies
+        working-directory: frontend
+        run: |
+          npm ci
+          npx --no-install playwright install chromium --with-deps
+      - name: Check TypeScript and ESLint
+        working-directory: frontend
+        run: |
+          npm run lint
+          npx --no-install tsc --noEmit
+      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
+      - name: Generate local image build configuration
+        run: python3 infrastructure/ci/bake.py > "$RUNNER_TEMP/shop-bake.json"
+      - uses: docker/bake-action@5be5f02ff8819ecd3092ea6b2e6261c31774f2b4 # v6.10.0
+        id: images
+        with:
+          source: .
+          files: ${{ runner.temp }}/shop-bake.json
+          load: true
+          provenance: false
+      - name: Run healthy isolated services, migration checks and browser suites
+        run: bash infrastructure/ci/integration.sh
+      - name: Scan complete service images
+        if: ${{ !cancelled() && steps.images.outcome == 'success' }}
+        run: python3 infrastructure/ci/scan-images.py
+      - name: Upload sanitized browser test summary
+        if: always()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: browser-summary
+          path: ${{ runner.temp }}/shop-browser-summary.txt
+          retention-days: 3
+          if-no-files-found: ignore

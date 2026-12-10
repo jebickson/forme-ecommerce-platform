@@ -10,7 +10,7 @@ export default defineConfig({
   testMatch: "security-live.spec.ts",
   outputDir: ".next/security-test-results",
   use: {
-    channel: "chrome",
+    channel: process.env.CI ? undefined : "chrome",
     baseURL,
     ignoreHTTPSErrors: baseURL === "https://localhost:13443",
     trace: "off",

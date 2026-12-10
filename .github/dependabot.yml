@@ -1,0 +1,51 @@
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    open-pull-requests-limit: 2
+  - package-ecosystem: npm
+    directory: /frontend
+    schedule:
+      interval: monthly
+    open-pull-requests-limit: 2
+    groups:
+      npm-compatible:
+        update-types: [minor, patch]
+  - package-ecosystem: pip
+    directories:
+      - /services/user-service
+      - /services/product-service
+      - /services/cart-service
+      - /services/order-service
+      - /services/payment-service
+      - /services/delivery-service
+      - /services/notification-service
+      - /services/support-service
+    schedule:
+      interval: monthly
+    open-pull-requests-limit: 2
+    groups:
+      python-compatible:
+        applies-to: version-updates
+        group-by: dependency-name
+        update-types: [minor, patch]
+  - package-ecosystem: docker
+    directories:
+      - /services/user-service
+      - /services/product-service
+      - /services/cart-service
+      - /services/order-service
+      - /services/payment-service
+      - /services/delivery-service
+      - /services/notification-service
+      - /services/support-service
+    schedule:
+      interval: monthly
+    open-pull-requests-limit: 2
+  - package-ecosystem: docker-compose
+    directory: /
+    schedule:
+      interval: monthly
+    open-pull-requests-limit: 2
