@@ -138,7 +138,7 @@ services:
       - shop_alerts_data:/alertmanager
   incident-history:
     profiles: [observability]
-    image: python:3.12-slim
+    image: python:3.13-slim
     user: "1000:1000"
     command: ["python", "/observability/incidents.py"]
     ports: ["127.0.0.1:${SHOP_INCIDENT_PORT:-9190}:9190"]
