@@ -1,0 +1,12 @@
+services:
+  notification-service:
+    networks: [default, provider_clients]
+    environment:
+      EMAIL_PROVIDER: brevo
+      SMTP_HOST: ""
+      BREVO_ENABLED: "true"
+      BREVO_API_KEY: "${CLOUD_BREVO_API_KEY:?Set the cloud Brevo key}"
+      BREVO_SENDER_EMAIL: "${CLOUD_BREVO_SENDER_EMAIL:?Set the verified Brevo sender}"
+      BREVO_SENDER_NAME: JebicksonShop
+      BREVO_TEST_RECIPIENT: "${CLOUD_BREVO_TEST_RECIPIENT:-}"
+      HTTPS_PROXY: http://provider-proxy:3128

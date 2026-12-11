@@ -8,7 +8,6 @@ x-cloud-logs: &cloud-logs
 
 x-cloud-db: &cloud-db
   <<: *cloud-logs
-  ports: !reset []
   mem_limit: 192m
   shm_size: 32m
   command: ["postgres", "-c", "shared_buffers=16MB", "-c", "work_mem=1MB", "-c", "max_connections=50"]
@@ -16,18 +15,25 @@ x-cloud-db: &cloud-db
 services:
   postgres-users:
     <<: *cloud-db
+    ports: !reset []
   postgres-products:
     <<: *cloud-db
+    ports: !reset []
   postgres-orders:
     <<: *cloud-db
+    ports: !reset []
   postgres-payments:
     <<: *cloud-db
+    ports: !reset []
   postgres-delivery:
     <<: *cloud-db
+    ports: !reset []
   postgres-notifications:
     <<: *cloud-db
+    ports: !reset []
   postgres-support:
     <<: *cloud-db
+    ports: !reset []
   user-service:
     <<: *cloud-logs
     ports: !reset []

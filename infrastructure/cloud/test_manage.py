@@ -3,7 +3,7 @@ import tempfile
 import unittest
 from unittest.mock import call, patch
 
-from manage import CloudError, LITE_START_ORDER, SERVICES, Stack, limit_bytes
+from manage import CloudError, LITE_START_ORDER, PROVIDER_PROXY, SERVICES, Stack, limit_bytes
 
 
 class ManagementTests(unittest.TestCase):
@@ -76,3 +76,43 @@ class ManagementTests(unittest.TestCase):
             call(lite.compose + ["up", "-d", "--no-build", "--no-deps", "--wait", "--wait-timeout", "300",
                                  LITE_START_ORDER[0]], f"Start lightweight {LITE_START_ORDER[0]}", timeout=330),
         ])
+
+    @patch("manage.invoke")
+    def test_provider_apply_requires_explicit_approval(self, invoke):
+        with self.assertRaisesRegex(CloudError, "explicit approval"):
+            Stack("shop-cloud-fixture").apply_integrations("")
+        invoke.assert_not_called()
+
+    @patch("manage.sys.platform", "linux")
+    @patch("manage.invoke", return_value=str(7775 * 2**20))
+    @patch("manage.host_memory_mib", return_value=(7775, 2500))
+    def test_ec2_profile_accepts_reported_ram_without_relaxing_the_default(self, _memory, _invoke):
+        Stack("shop-cloud-fixture", ec2=True).runtime_guard()
+        with self.assertRaisesRegex(CloudError, "memory gate"):
+            Stack("shop-cloud-fixture").runtime_guard()
+
+    def test_provider_overlay_rejects_unrelated_env_and_live_keys(self):
+        with tempfile.TemporaryDirectory() as folder, patch("manage.STATE", Path(folder)):
+            path = Path(folder) / "shop-cloud-fixture"
+            path.mkdir()
+            configuration = path / "integrations.env"
+            configuration.write_text("POSTGRES_PASSWORD=unrelated\n")
+            configuration.chmod(0o600)
+            with self.assertRaisesRegex(CloudError, "only unique cloud provider"):
+                Stack("shop-cloud-fixture", brevo=True)
+            configuration.write_text("CLOUD_BREVO_API_KEY=fixture\n")
+            stack = Stack("shop-cloud-fixture", brevo=True, razorpay_test=True)
+        origin = "https://shop.example.test"
+        keys = {"RAZORPAY_KEY_ID": "rzp_test_FixtureKey123", "RAZORPAY_KEY_SECRET": "fixture-provider-secret",
+                "RAZORPAY_WEBHOOK_SECRET": "different-webhook-secret-fixture", "HTTPS_PROXY": PROVIDER_PROXY}
+        services = {
+            "notification-service": {"environment": {"EMAIL_PROVIDER": "brevo", "PUBLIC_FRONTEND_URL": origin,
+                "BREVO_ENABLED": "true", "BREVO_API_KEY": "a" * 30, "BREVO_SENDER_EMAIL": "shop@example.test",
+                "HTTPS_PROXY": PROVIDER_PROXY, "SMTP_HOST": "", "RESEND_ENABLED": "false", "RESEND_API_KEY": ""}},
+            "payment-service": {"environment": keys, "command": ["uvicorn", "app.main:app"]},
+            "caddy": {"environment": {"CLOUD_RAZORPAY_WEBHOOK_ENABLED": "true"}},
+        }
+        stack.validate_providers(services, origin)
+        keys["RAZORPAY_KEY_ID"] = "rzp_live_FixtureKey123"
+        with self.assertRaisesRegex(CloudError, "Test Mode"):
+            stack.validate_providers(services, origin)

@@ -1,0 +1,19 @@
+# Shared, unexposed CONNECT proxy for explicitly enabled provider overlays.
+services:
+  provider-proxy:
+    build: ./infrastructure/cloud/proxy
+    networks: [provider_clients, provider_outbound]
+    mem_limit: 96m
+    restart: "on-failure:3"
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    logging:
+      driver: json-file
+      options:
+        max-size: "5m"
+        max-file: "2"
+
+networks:
+  provider_clients:
+    internal: true
+  provider_outbound: {}

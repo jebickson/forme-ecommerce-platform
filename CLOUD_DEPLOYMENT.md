@@ -142,17 +142,13 @@ same-origin WebSocket relay would need separate testing. A host-only cookie
 does not authenticate a socket on another hostname. Leave the Vercel preview
 unlinked until these prerequisites and Hobby eligibility are satisfied.
 
-The launcher defaults to the offline CI Razorpay fixture. This exercises
-checkout APIs with synthetic transactions and is not an externally hosted
-Razorpay checkout page. The optional `docker-compose.cloud-razorpay-test.yml`
-is for a separately approved Test Mode provider check only. When explicitly
-applied to the approved cloud project after the base files, it grants egress
-only to Payment Service and requires matching `CLOUD_RAZORPAY_TEST_KEY_ID`
-and `CLOUD_RAZORPAY_TEST_KEY_SECRET` from a private env file. Startup rejects
-live-key and fixture-key prefixes in that mode. Ingress does not route the
-provider webhook by default; verify test-mode browser confirmation and plan
-an approved signed webhook route separately. No real payment, refund or
-Brevo delivery is part of preparation.
+The launcher defaults to the offline Razorpay fixture and Mailpit. An existing
+cloud project can opt into Brevo or Razorpay Test Mode separately. Provider
+traffic uses an internal CONNECT proxy limited to the approved API hosts on
+TCP 443. Caddy enables the signed Razorpay route only in Test Mode. Provider
+settings are stored in the private project state directory. See the
+[AWS integration runbook](AWS_INTEGRATION.md) for targeted rollout, catalog
+import, administrator setup and rollback.
 
 `docker-compose.cloud-monitoring.yml` optionally adds Prometheus and Grafana
 without changing the core configuration. It scrapes the existing catalog

@@ -11,13 +11,17 @@ services:
           *) exit 1 ;;
         esac
         test -n "$$RAZORPAY_KEY_SECRET"
+        test -n "$$RAZORPAY_WEBHOOK_SECRET"
         alembic current --check-heads
         exec uvicorn app.main:app --host 0.0.0.0 --port 8005
-    networks: [default, razorpay_test_egress]
+    networks: [default, provider_clients]
     environment:
       PYTHONPATH: /app
       RAZORPAY_KEY_ID: "${CLOUD_RAZORPAY_TEST_KEY_ID:?Use an explicit Razorpay Test Mode key}"
       RAZORPAY_KEY_SECRET: "${CLOUD_RAZORPAY_TEST_KEY_SECRET:?Set the matching Test Mode secret}"
-      RAZORPAY_WEBHOOK_SECRET: "${CLOUD_RAZORPAY_TEST_WEBHOOK_SECRET:-}"
-networks:
-  razorpay_test_egress: {}
+      RAZORPAY_WEBHOOK_SECRET: "${CLOUD_RAZORPAY_TEST_WEBHOOK_SECRET:?Set a distinct Razorpay Test Mode webhook secret}"
+      HTTPS_PROXY: http://provider-proxy:3128
+    volumes: !reset []
+  caddy:
+    environment:
+      CLOUD_RAZORPAY_WEBHOOK_ENABLED: "true"

@@ -266,7 +266,8 @@ async def seed_catalog(
     categories_created = 0
     for seed in CATEGORIES:
         if seed.name not in categories:
-            category = Category(name=seed.name, description=seed.description)
+            category = Category(name=seed.name, description=seed.description,
+                                image_url=f"{image_base_url.rstrip('/')}/{seed.image}")
             session.add(category)
             categories[seed.name] = category
             categories_created += 1
