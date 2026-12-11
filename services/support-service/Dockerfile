@@ -1,4 +1,4 @@
-FROM python:3.12-slim-trixie
+FROM python:3.13-slim-trixie
 RUN apt-get update && apt-get upgrade -y --with-new-pkgs --no-install-recommends && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
