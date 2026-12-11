@@ -1,0 +1,398 @@
+{
+  "payment_attempts": {
+    "columns": [
+      {
+        "name": "id",
+        "nullable": false,
+        "primary_key": true,
+        "references": [],
+        "type": "UUID"
+      },
+      {
+        "name": "user_id",
+        "nullable": false,
+        "primary_key": false,
+        "references": [],
+        "type": "UUID"
+      },
+      {
+        "name": "order_id",
+        "nullable": false,
+        "primary_key": false,
+        "references": [],
+        "type": "UUID"
+      },
+      {
+        "name": "idempotency_key",
+        "nullable": false,
+        "primary_key": false,
+        "references": [],
+        "type": "VARCHAR(128)"
+      },
+      {
+        "name": "gateway_order_id",
+        "nullable": true,
+        "primary_key": false,
+        "references": [],
+        "type": "VARCHAR(64)"
+      },
+      {
+        "name": "gateway_payment_id",
+        "nullable": true,
+        "primary_key": false,
+        "references": [],
+        "type": "VARCHAR(64)"
+      },
+      {
+        "name": "gateway_receipt",
+        "nullable": false,
+        "primary_key": false,
+        "references": [],
+        "type": "VARCHAR(40)"
+      },
+      {
+        "name": "amount_paise",
+        "nullable": false,
+        "primary_key": false,
+        "references": [],
+        "type": "INTEGER"
+      },
+      {
+        "name": "currency",
+        "nullable": false,
+        "primary_key": false,
+        "references": [],
+        "type": "VARCHAR(3)"
+      },
+      {
+        "name": "status",
+        "nullable": false,
+        "primary_key": false,
+        "references": [],
+        "type": "VARCHAR(32)"
+      },
+      {
+        "name": "failure_reason",
+        "nullable": true,
+        "primary_key": false,
+        "references": [],
+        "type": "VARCHAR(500)"
+      },
+      {
+        "name": "refund_id",
+        "nullable": true,
+        "primary_key": false,
+        "references": [],
+        "type": "VARCHAR(64)"
+      },
+      {
+        "name": "refund_case_id",
+        "nullable": true,
+        "primary_key": false,
+        "references": [],
+        "type": "UUID"
+      },
+      {
+        "name": "managed_refund_status",
+        "nullable": true,
+        "primary_key": false,
+        "references": [],
+        "type": "VARCHAR(20)"
+      },
+      {
+        "name": "managed_refund_amount_paise",
+        "nullable": true,
+        "primary_key": false,
+        "references": [],
+        "type": "INTEGER"
+      },
+      {
+        "name": "refund_order_number",
+        "nullable": true,
+        "primary_key": false,
+        "references": [],
+        "type": "VARCHAR(32)"
+      },
+      {
+        "name": "reservation_expires_at",
+        "nullable": false,
+        "primary_key": false,
+        "references": [],
+        "type": "TIMESTAMP WITH TIME ZONE"
+      },
+      {
+        "name": "created_at",
+        "nullable": false,
+        "primary_key": false,
+        "references": [],
+        "type": "TIMESTAMP WITH TIME ZONE"
+      },
+      {
+        "name": "updated_at",
+        "nullable": false,
+        "primary_key": false,
+        "references": [],
+        "type": "TIMESTAMP WITH TIME ZONE"
+      }
+    ],
+    "constraints": [
+      {
+        "columns": [
+          "id"
+        ],
+        "name": null,
+        "type": "PrimaryKeyConstraint"
+      },
+      {
+        "columns": [
+          "gateway_order_id"
+        ],
+        "name": null,
+        "type": "UniqueConstraint"
+      },
+      {
+        "columns": [
+          "gateway_payment_id"
+        ],
+        "name": null,
+        "type": "UniqueConstraint"
+      },
+      {
+        "columns": [
+          "refund_case_id"
+        ],
+        "name": null,
+        "type": "UniqueConstraint"
+      },
+      {
+        "columns": [
+          "refund_id"
+        ],
+        "name": null,
+        "type": "UniqueConstraint"
+      },
+      {
+        "columns": [
+          "order_id"
+        ],
+        "name": "uq_payment_attempts_order_id",
+        "type": "UniqueConstraint"
+      },
+      {
+        "columns": [
+          "user_id",
+          "idempotency_key"
+        ],
+        "name": "uq_payment_attempts_user_idempotency_key",
+        "type": "UniqueConstraint"
+      }
+    ],
+    "indexes": [
+      "CREATE INDEX ix_payment_attempts_created_status ON payment_attempts (created_at, status)",
+      "CREATE INDEX ix_payment_attempts_order_id ON payment_attempts (order_id)",
+      "CREATE INDEX ix_payment_attempts_user_id ON payment_attempts (user_id)"
+    ]
+  },
+  "payment_events": {
+    "columns": [
+      {
+        "name": "id",
+        "nullable": false,
+        "primary_key": true,
+        "references": [],
+        "type": "UUID"
+      },
+      {
+        "name": "payment_id",
+        "nullable": false,
+        "primary_key": false,
+        "references": [
+          "payment_attempts.id"
+        ],
+        "type": "UUID"
+      },
+      {
+        "name": "event_type",
+        "nullable": false,
+        "primary_key": false,
+        "references": [],
+        "type": "VARCHAR(40)"
+      },
+      {
+        "name": "note",
+        "nullable": false,
+        "primary_key": false,
+        "references": [],
+        "type": "VARCHAR(500)"
+      },
+      {
+        "name": "provider_reference",
+        "nullable": true,
+        "primary_key": false,
+        "references": [],
+        "type": "VARCHAR(64)"
+      },
+      {
+        "name": "created_at",
+        "nullable": false,
+        "primary_key": false,
+        "references": [],
+        "type": "TIMESTAMP WITH TIME ZONE"
+      }
+    ],
+    "constraints": [
+      {
+        "columns": [
+          "payment_id"
+        ],
+        "name": null,
+        "on_delete": "CASCADE",
+        "type": "ForeignKeyConstraint"
+      },
+      {
+        "columns": [
+          "id"
+        ],
+        "name": null,
+        "type": "PrimaryKeyConstraint"
+      }
+    ],
+    "indexes": [
+      "CREATE INDEX ix_payment_events_payment_id ON payment_events (payment_id)",
+      "CREATE INDEX ix_payment_events_type_created ON payment_events (event_type, created_at)"
+    ]
+  },
+  "payment_outbox_events": {
+    "columns": [
+      {
+        "name": "id",
+        "nullable": false,
+        "primary_key": true,
+        "references": [],
+        "type": "UUID"
+      },
+      {
+        "name": "event_key",
+        "nullable": false,
+        "primary_key": false,
+        "references": [],
+        "type": "VARCHAR(128)"
+      },
+      {
+        "name": "event_type",
+        "nullable": false,
+        "primary_key": false,
+        "references": [],
+        "type": "VARCHAR(80)"
+      },
+      {
+        "name": "payload",
+        "nullable": false,
+        "primary_key": false,
+        "references": [],
+        "type": "JSON"
+      },
+      {
+        "name": "attempts",
+        "nullable": false,
+        "primary_key": false,
+        "references": [],
+        "type": "INTEGER"
+      },
+      {
+        "name": "last_error",
+        "nullable": true,
+        "primary_key": false,
+        "references": [],
+        "type": "VARCHAR(500)"
+      },
+      {
+        "name": "published_at",
+        "nullable": true,
+        "primary_key": false,
+        "references": [],
+        "type": "TIMESTAMP WITH TIME ZONE"
+      },
+      {
+        "name": "created_at",
+        "nullable": false,
+        "primary_key": false,
+        "references": [],
+        "type": "TIMESTAMP WITH TIME ZONE"
+      }
+    ],
+    "constraints": [
+      {
+        "columns": [
+          "id"
+        ],
+        "name": null,
+        "type": "PrimaryKeyConstraint"
+      },
+      {
+        "columns": [
+          "event_key"
+        ],
+        "name": null,
+        "type": "UniqueConstraint"
+      }
+    ],
+    "indexes": []
+  },
+  "webhook_events": {
+    "columns": [
+      {
+        "name": "id",
+        "nullable": false,
+        "primary_key": true,
+        "references": [],
+        "type": "UUID"
+      },
+      {
+        "name": "event_id",
+        "nullable": false,
+        "primary_key": false,
+        "references": [],
+        "type": "VARCHAR(64)"
+      },
+      {
+        "name": "event_type",
+        "nullable": false,
+        "primary_key": false,
+        "references": [],
+        "type": "VARCHAR(80)"
+      },
+      {
+        "name": "processed_at",
+        "nullable": true,
+        "primary_key": false,
+        "references": [],
+        "type": "TIMESTAMP WITH TIME ZONE"
+      },
+      {
+        "name": "received_at",
+        "nullable": false,
+        "primary_key": false,
+        "references": [],
+        "type": "TIMESTAMP WITH TIME ZONE"
+      }
+    ],
+    "constraints": [
+      {
+        "columns": [
+          "id"
+        ],
+        "name": null,
+        "type": "PrimaryKeyConstraint"
+      },
+      {
+        "columns": [
+          "event_id"
+        ],
+        "name": null,
+        "type": "UniqueConstraint"
+      }
+    ],
+    "indexes": []
+  }
+}

@@ -795,25 +795,16 @@ async def test_brevo_sender_posts_forme_email_and_returns_message_id(
 
 @pytest.mark.asyncio
 async def test_invoice_event_persists_pdf_attachment_for_retryable_email(notification_context, monkeypatch):
+    import httpx
     from app import services as notification_services
 
-    class MockResponse:
-        content = b"%PDF-mocked-invoice"
-        def raise_for_status(self):
-            return None
+    def reply(request):
+        assert request.url.path.startswith("/internal/invoices/")
+        return httpx.Response(200, content=b"%PDF-mocked-invoice")
 
-    class MockClient:
-        def __init__(self, *args, **kwargs):
-            self.request = None
-        async def __aenter__(self):
-            return self
-        async def __aexit__(self, *args):
-            return None
-        async def get(self, url, headers):
-            self.request = (url, headers)
-            return MockResponse()
-
-    monkeypatch.setattr(notification_services.httpx, "AsyncClient", MockClient)
+    client = notification_services.ResilientClient
+    monkeypatch.setattr(notification_services, "ResilientClient",
+                        lambda **kwargs: client(transport=httpx.MockTransport(reply), **kwargs))
     user_id = notification_context["user_id"]
     invoice_id = uuid.uuid4()
     event = DomainEvent(event_id=uuid.uuid4(), event_type="invoice.generated.v1", user_id=user_id,

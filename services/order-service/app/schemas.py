@@ -159,6 +159,7 @@ class CartLine(BaseModel):
 
 class CartResponse(BaseModel):
     items: list[CartLine]
+    checkout_version: UUID | None = None
 
 
 class ReservationItem(InputModel):

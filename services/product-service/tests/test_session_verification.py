@@ -2,13 +2,13 @@ import httpx
 import pytest
 from fastapi import HTTPException
 
-from app.dependencies import verify_session
+from app.dependencies import ResilientClient, verify_session
 
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize(("remote_status", "expected"), [(204, None), (401, 401), (403, 401), (503, 503)])
 async def test_session_check_honors_user_service_verdict(monkeypatch, remote_status, expected):
-    async_client = httpx.AsyncClient
+    async_client = ResilientClient
 
     def reply(request):
         assert request.url.path == "/auth/session"
@@ -16,7 +16,7 @@ async def test_session_check_honors_user_service_verdict(monkeypatch, remote_sta
         return httpx.Response(remote_status)
 
     monkeypatch.setattr(
-        "app.dependencies.httpx.AsyncClient",
+        "app.dependencies.ResilientClient",
         lambda **kwargs: async_client(transport=httpx.MockTransport(reply), **kwargs),
     )
     if expected is None:

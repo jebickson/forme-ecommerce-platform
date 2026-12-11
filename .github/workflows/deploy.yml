@@ -2,6 +2,12 @@ name: Deployment rehearsal
 
 on:
   workflow_dispatch:
+    inputs:
+      mode:
+        description: Select a local rehearsal or cloud validation. Neither publishes.
+        type: choice
+        options: [local-rehearsal, cloud-preflight, cloud-arm64-build]
+        default: local-rehearsal
 
 permissions:
   contents: read
@@ -12,7 +18,7 @@ concurrency:
 
 jobs:
   rehearse:
-    if: github.ref_name == github.event.repository.default_branch
+    if: github.ref_name == github.event.repository.default_branch && inputs.mode == 'local-rehearsal'
     runs-on: ubuntu-24.04
     timeout-minutes: 35
     steps:
@@ -40,3 +46,42 @@ jobs:
         run: bash infrastructure/ci/integration.sh
         env:
           SHOP_REHEARSE_BACKUP: 'yes'
+
+  cloud-preflight:
+    if: inputs.mode == 'cloud-preflight' && !github.event.repository.private
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          persist-credentials: false
+      - run: python3 -m unittest discover -s infrastructure/cloud -p 'test_*.py'
+      - run: |
+          python3 infrastructure/cloud/manage.py shop-demo-ci init
+          python3 infrastructure/cloud/manage.py shop-demo-ci validate
+          python3 infrastructure/cloud/manage.py shop-cloud-ci init --host preview.example.test
+          python3 infrastructure/cloud/manage.py shop-cloud-ci validate
+          docker run --rm --network none -e CLOUD_HOST=localhost -e CLOUD_TLS_ISSUER=internal \
+            -v "$PWD/infrastructure/cloud/Caddyfile:/etc/caddy/Caddyfile:ro" caddy:2-alpine caddy validate --config /etc/caddy/Caddyfile
+      - uses: actions/setup-node@6044e13b5dc448c55e2357c09f80417699197238
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci --prefix frontend --no-audit --no-fund
+      - run: node --test infrastructure/cloud/origin.test.cjs
+
+  cloud-arm64:
+    if: inputs.mode == 'cloud-arm64-build' && !github.event.repository.private && github.ref_name == github.event.repository.default_branch
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          persist-credentials: false
+      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f
+      - run: |
+          test "$(uname -m)" = aarch64
+          python3 infrastructure/cloud/manage.py shop-demo-arm64 init
+          python3 infrastructure/cloud/manage.py shop-demo-arm64 build
+      - run: python3 infrastructure/ci/scan-images.py --compose-project shop-demo-arm64

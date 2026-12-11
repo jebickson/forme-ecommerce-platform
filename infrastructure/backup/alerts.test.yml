@@ -35,3 +35,24 @@ tests:
         alertname: BackupMissing
         exp_alerts:
           - exp_labels: {severity: critical}
+  - interval: 1m
+    input_series:
+      - series: shop_backup_cloud_attempt_success
+        values: '0+0x80 1+0x10'
+      - series: shop_backup_cloud_next_due_timestamp_seconds
+        values: '0+0x80 30000+0x10'
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: CloudBackupFailed
+        exp_alerts:
+          - exp_labels: {severity: warning}
+      - eval_time: 71m
+        alertname: CloudBackupOverdue
+        exp_alerts:
+          - exp_labels: {severity: critical}
+      - eval_time: 82m
+        alertname: CloudBackupFailed
+        exp_alerts: []
+      - eval_time: 82m
+        alertname: CloudBackupOverdue
+        exp_alerts: []

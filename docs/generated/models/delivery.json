@@ -1,0 +1,384 @@
+{
+  "admin_audit_logs": {
+    "columns": [
+      {
+        "name": "id",
+        "nullable": false,
+        "primary_key": true,
+        "references": [],
+        "type": "UUID"
+      },
+      {
+        "name": "actor_id",
+        "nullable": false,
+        "primary_key": false,
+        "references": [],
+        "type": "UUID"
+      },
+      {
+        "name": "action",
+        "nullable": false,
+        "primary_key": false,
+        "references": [],
+        "type": "VARCHAR(80)"
+      },
+      {
+        "name": "entity_type",
+        "nullable": false,
+        "primary_key": false,
+        "references": [],
+        "type": "VARCHAR(40)"
+      },
+      {
+        "name": "entity_id",
+        "nullable": false,
+        "primary_key": false,
+        "references": [],
+        "type": "UUID"
+      },
+      {
+        "name": "details",
+        "nullable": false,
+        "primary_key": false,
+        "references": [],
+        "type": "JSON"
+      },
+      {
+        "name": "created_at",
+        "nullable": false,
+        "primary_key": false,
+        "references": [],
+        "type": "TIMESTAMP WITH TIME ZONE"
+      }
+    ],
+    "constraints": [
+      {
+        "columns": [
+          "id"
+        ],
+        "name": null,
+        "type": "PrimaryKeyConstraint"
+      }
+    ],
+    "indexes": [
+      "CREATE INDEX ix_admin_audit_logs_actor_id ON admin_audit_logs (actor_id)",
+      "CREATE INDEX ix_admin_audit_logs_entity_id ON admin_audit_logs (entity_id)"
+    ]
+  },
+  "delivery_outbox_events": {
+    "columns": [
+      {
+        "name": "id",
+        "nullable": false,
+        "primary_key": true,
+        "references": [],
+        "type": "UUID"
+      },
+      {
+        "name": "event_key",
+        "nullable": false,
+        "primary_key": false,
+        "references": [],
+        "type": "VARCHAR(128)"
+      },
+      {
+        "name": "event_type",
+        "nullable": false,
+        "primary_key": false,
+        "references": [],
+        "type": "VARCHAR(80)"
+      },
+      {
+        "name": "payload",
+        "nullable": false,
+        "primary_key": false,
+        "references": [],
+        "type": "JSON"
+      },
+      {
+        "name": "attempts",
+        "nullable": false,
+        "primary_key": false,
+        "references": [],
+        "type": "INTEGER"
+      },
+      {
+        "name": "last_error",
+        "nullable": true,
+        "primary_key": false,
+        "references": [],
+        "type": "VARCHAR(500)"
+      },
+      {
+        "name": "published_at",
+        "nullable": true,
+        "primary_key": false,
+        "references": [],
+        "type": "TIMESTAMP WITH TIME ZONE"
+      },
+      {
+        "name": "created_at",
+        "nullable": false,
+        "primary_key": false,
+        "references": [],
+        "type": "TIMESTAMP WITH TIME ZONE"
+      }
+    ],
+    "constraints": [
+      {
+        "columns": [
+          "id"
+        ],
+        "name": null,
+        "type": "PrimaryKeyConstraint"
+      },
+      {
+        "columns": [
+          "event_key"
+        ],
+        "name": null,
+        "type": "UniqueConstraint"
+      }
+    ],
+    "indexes": []
+  },
+  "processed_payment_events": {
+    "columns": [
+      {
+        "name": "event_id",
+        "nullable": false,
+        "primary_key": true,
+        "references": [],
+        "type": "UUID"
+      },
+      {
+        "name": "order_id",
+        "nullable": false,
+        "primary_key": false,
+        "references": [],
+        "type": "UUID"
+      },
+      {
+        "name": "payment_id",
+        "nullable": false,
+        "primary_key": false,
+        "references": [],
+        "type": "VARCHAR(64)"
+      },
+      {
+        "name": "received_at",
+        "nullable": false,
+        "primary_key": false,
+        "references": [],
+        "type": "TIMESTAMP WITH TIME ZONE"
+      }
+    ],
+    "constraints": [
+      {
+        "columns": [
+          "event_id"
+        ],
+        "name": null,
+        "type": "PrimaryKeyConstraint"
+      }
+    ],
+    "indexes": [
+      "CREATE INDEX ix_processed_payment_events_order_id ON processed_payment_events (order_id)"
+    ]
+  },
+  "shipment_status_events": {
+    "columns": [
+      {
+        "name": "id",
+        "nullable": false,
+        "primary_key": true,
+        "references": [],
+        "type": "UUID"
+      },
+      {
+        "name": "shipment_id",
+        "nullable": false,
+        "primary_key": false,
+        "references": [
+          "shipments.id"
+        ],
+        "type": "UUID"
+      },
+      {
+        "name": "status",
+        "nullable": false,
+        "primary_key": false,
+        "references": [],
+        "type": "VARCHAR(32)"
+      },
+      {
+        "name": "note",
+        "nullable": false,
+        "primary_key": false,
+        "references": [],
+        "type": "VARCHAR(500)"
+      },
+      {
+        "name": "created_at",
+        "nullable": false,
+        "primary_key": false,
+        "references": [],
+        "type": "TIMESTAMP WITH TIME ZONE"
+      }
+    ],
+    "constraints": [
+      {
+        "columns": [
+          "shipment_id"
+        ],
+        "name": null,
+        "on_delete": "CASCADE",
+        "type": "ForeignKeyConstraint"
+      },
+      {
+        "columns": [
+          "id"
+        ],
+        "name": null,
+        "type": "PrimaryKeyConstraint"
+      }
+    ],
+    "indexes": [
+      "CREATE INDEX ix_shipment_status_events_shipment_id ON shipment_status_events (shipment_id)"
+    ]
+  },
+  "shipments": {
+    "columns": [
+      {
+        "name": "id",
+        "nullable": false,
+        "primary_key": true,
+        "references": [],
+        "type": "UUID"
+      },
+      {
+        "name": "order_id",
+        "nullable": false,
+        "primary_key": false,
+        "references": [],
+        "type": "UUID"
+      },
+      {
+        "name": "user_id",
+        "nullable": false,
+        "primary_key": false,
+        "references": [],
+        "type": "UUID"
+      },
+      {
+        "name": "order_number",
+        "nullable": false,
+        "primary_key": false,
+        "references": [],
+        "type": "VARCHAR(32)"
+      },
+      {
+        "name": "payment_id",
+        "nullable": false,
+        "primary_key": false,
+        "references": [],
+        "type": "VARCHAR(64)"
+      },
+      {
+        "name": "tracking_number",
+        "nullable": false,
+        "primary_key": false,
+        "references": [],
+        "type": "VARCHAR(40)"
+      },
+      {
+        "name": "status",
+        "nullable": false,
+        "primary_key": false,
+        "references": [],
+        "type": "VARCHAR(32)"
+      },
+      {
+        "name": "currency",
+        "nullable": false,
+        "primary_key": false,
+        "references": [],
+        "type": "VARCHAR(3)"
+      },
+      {
+        "name": "subtotal",
+        "nullable": false,
+        "primary_key": false,
+        "references": [],
+        "type": "NUMERIC(12, 2)"
+      },
+      {
+        "name": "shipping_address",
+        "nullable": false,
+        "primary_key": false,
+        "references": [],
+        "type": "JSON"
+      },
+      {
+        "name": "estimated_delivery_at",
+        "nullable": false,
+        "primary_key": false,
+        "references": [],
+        "type": "TIMESTAMP WITH TIME ZONE"
+      },
+      {
+        "name": "created_at",
+        "nullable": false,
+        "primary_key": false,
+        "references": [],
+        "type": "TIMESTAMP WITH TIME ZONE"
+      },
+      {
+        "name": "updated_at",
+        "nullable": false,
+        "primary_key": false,
+        "references": [],
+        "type": "TIMESTAMP WITH TIME ZONE"
+      }
+    ],
+    "constraints": [
+      {
+        "columns": [],
+        "expression": "status IN ('Processing', 'Packed', 'Shipped', 'Out for Delivery', 'Delivered', 'Cancelled')",
+        "name": "ck_shipments_status",
+        "type": "CheckConstraint"
+      },
+      {
+        "columns": [],
+        "expression": "subtotal >= 0",
+        "name": "ck_shipments_subtotal_nonnegative",
+        "type": "CheckConstraint"
+      },
+      {
+        "columns": [
+          "id"
+        ],
+        "name": null,
+        "type": "PrimaryKeyConstraint"
+      },
+      {
+        "columns": [
+          "payment_id"
+        ],
+        "name": null,
+        "type": "UniqueConstraint"
+      },
+      {
+        "columns": [
+          "tracking_number"
+        ],
+        "name": null,
+        "type": "UniqueConstraint"
+      }
+    ],
+    "indexes": [
+      "CREATE INDEX ix_shipments_user_id ON shipments (user_id)",
+      "CREATE UNIQUE INDEX ix_shipments_order_id ON shipments (order_id)"
+    ]
+  }
+}

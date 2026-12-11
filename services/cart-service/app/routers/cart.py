@@ -1,7 +1,7 @@
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, status
+from fastapi import APIRouter, Depends, HTTPException, status
 
 from app.cart import CartService
 from app.dependencies import Products, RedisClient, UserId
@@ -9,6 +9,7 @@ from app.schemas import (
     CartAddRequest,
     CartQuantityRequest,
     CartResponse,
+    CheckoutClearRequest,
     GuestCartMergeRequest,
 )
 
@@ -66,6 +67,12 @@ async def remove_item(product_id: UUID, cart: Cart) -> CartResponse:
 @router.delete("", response_model=CartResponse, summary="Clear the authenticated cart")
 async def clear_cart(cart: Cart) -> CartResponse:
     return await cart.clear()
+
+
+@router.post("/checkout-clear", status_code=status.HTTP_204_NO_CONTENT, include_in_schema=False)
+async def clear_checkout_cart(request: CheckoutClearRequest, cart: Cart) -> None:
+    if not await cart.clear_checkout(request.version):
+        raise HTTPException(status_code=409, detail="The shopping bag changed during checkout.")
 
 
 @router.post(

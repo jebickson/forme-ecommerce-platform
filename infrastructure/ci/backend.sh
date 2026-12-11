@@ -7,6 +7,7 @@ case " user product cart order payment delivery notification support " in
 esac
 
 cd "services/$service-service"
+export PYTHONPATH="$(pwd)/../../infrastructure/resilience:$(pwd)/../../infrastructure/api-docs${PYTHONPATH:+:$PYTHONPATH}"
 export SECRET_KEY="$(python -c 'import secrets; print(secrets.token_hex(32))')"
 export ALGORITHM=HS256
 export DATABASE_URL='postgresql+asyncpg://ci:fixture-only@127.0.0.1:55432/shop_ci'
@@ -15,6 +16,10 @@ export TEST_REDIS_URL='redis://127.0.0.1:56379/15'
 export RAZORPAY_KEY_ID=rzp_test_ci_fixture
 export RAZORPAY_KEY_SECRET=fixture-only
 export BREVO_ENABLED=false RESEND_ENABLED=false EMAIL_PROVIDER=smtp SMTP_HOST=
+report_args=()
+if [[ -n "${SHOP_TEST_XML:-}" ]]; then
+  report_args+=(--junitxml="$SHOP_TEST_XML")
+fi
 pg="shop-ci-pg-$$"
 redis="shop-ci-redis-$$"
 broker="shop-ci-rabbit-$$"
@@ -49,7 +54,7 @@ fi
 if [[ "$service" == user ]]; then
   python -m pip install 'poetry==2.2.1'
   poetry install --only main,dev --no-interaction
-  poetry run python -m pytest -q -p no:cacheprovider
+  poetry run python -m pytest -q -p no:cacheprovider "${report_args[@]}"
   exit
 fi
 
@@ -73,7 +78,8 @@ case "$service" in
     export SUPPORT_POSTGRES_REGRESSION=1
     ;;
 esac
-python -m pytest -q --asyncio-mode=auto -p no:cacheprovider
+python -m pytest -q --asyncio-mode=auto -p no:cacheprovider "${report_args[@]}"
 if [[ "$service" == product ]]; then
   PYTHONDONTWRITEBYTECODE=1 python -m unittest discover -s ../../infrastructure/observability/runtime -p test_observability.py
+  PYTHONDONTWRITEBYTECODE=1 python -m unittest discover -s ../../infrastructure/api-docs -p test_docs.py
 fi

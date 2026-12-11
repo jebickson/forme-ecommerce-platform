@@ -25,15 +25,20 @@ fi
 out="$RUNNER_TEMP/shop-release"
 archive="jebicksonshop-$VERSION.tar.gz"
 if [[ $1 == prepare ]]; then
-  for workflow in ci.yml security.yml; do
-    results="$(gh api --method GET "repos/$GITHUB_REPOSITORY/actions/workflows/$workflow/runs" \
-      -f head_sha="$GITHUB_SHA" -f branch="${DEFAULT_BRANCH:?}" -f per_page=30 \
-      --jq '[.workflow_runs[] | select(.event == "push" or .event == "workflow_dispatch")] | first | .conclusion')"
-    if [[ "$results" != success ]]; then
-      echo "The latest $workflow result for this commit is not successful."
-      exit 1
-    fi
-  done
+  read -r run_id result <<< "$(gh api --method GET "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs" \
+    -f head_sha="$GITHUB_SHA" -f branch="${DEFAULT_BRANCH:?}" -f event=workflow_dispatch -f per_page=30 \
+    --jq '[.workflow_runs[] | select(.display_title == "Platform CI / full-stack")] | first | [.id, .conclusion] | @tsv')"
+  if [[ "$result" != success ]]; then
+    echo "The latest full-stack Platform CI result for this commit is not successful."
+    exit 1
+  fi
+  integration="$(gh api --method GET "repos/$GITHUB_REPOSITORY/actions/runs/$run_id/jobs" -f per_page=100 \
+    --jq '[.jobs[] | select(.name == "Frontend, Compose and integration" and .conclusion == "success")
+          | .steps[] | select(.name == "Scan complete service images")] | first | .conclusion')"
+  if [[ "$integration" != success ]]; then
+    echo 'The selected run did not execute the required full-stack image scan.'
+    exit 1
+  fi
   if git show-ref --verify --quiet "refs/tags/$VERSION"; then
     echo 'That version already has a Git tag.'
     exit 1

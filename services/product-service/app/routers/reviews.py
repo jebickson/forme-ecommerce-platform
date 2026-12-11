@@ -3,6 +3,7 @@ from typing import Annotated, Literal
 from uuid import NAMESPACE_URL, UUID, uuid5
 
 import httpx
+from shop_resilience import ResilientClient
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from pydantic import BaseModel, Field, StringConstraints
 from sqlalchemy import func, select
@@ -48,7 +49,7 @@ def serialize(review: Review, helpful: int = 0) -> dict:
 
 async def check_purchase(product_id: UUID, order_id: UUID, token: str) -> None:
     try:
-        async with httpx.AsyncClient(timeout=5) as client:
+        async with ResilientClient(dependency="order-service", timeout=5) as client:
             result = await client.get(
                 f"{settings.order_service_url.rstrip('/')}/orders/{order_id}/review-eligibility/{product_id}",
                 headers={"Authorization": f"Bearer {token}"},

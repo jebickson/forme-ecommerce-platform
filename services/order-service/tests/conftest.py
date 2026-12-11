@@ -26,8 +26,9 @@ class FakeCartClient:
     async def get_cart(self, _token: str) -> CartResponse:
         return self.cart
 
-    async def clear_cart(self, _token: str) -> None:
+    async def clear_cart(self, _token: str, version: uuid.UUID) -> bool:
         self.clear_count += 1
+        return self.cart.checkout_version == version
 
 
 class FakeProductClient:
@@ -98,6 +99,7 @@ async def test_context(db_session: AsyncSession) -> AsyncIterator[dict]:
     cart = FakeCartClient()
     cart.cart = CartResponse.model_validate(
         {
+            "checkout_version": uuid.uuid4(),
             "items": [
                 {
                     "product": {

@@ -60,6 +60,12 @@ The task **JebicksonShop Backup** checks for due work every five minutes and at
 Windows sign-in. Docker Desktop must be running in the same user session.
 When the laptop is asleep or offline, backups run after it is available.
 There is a single worker lock and Task Scheduler ignores overlapping launches.
+The seven source PostgreSQL containers must be running for a database capture.
+File captures also require Redis and RabbitMQ. The worker preflights the source
+containers and records missing services in the local receipt. If no verified
+database capture is recent enough, the scheduled cloud job records
+`source_unavailable` and does not copy an older recovery point to Drive.
+The worker never starts a stopped application or database automatically.
 The admin can request an online database backup at **/admin/backup**. The
 request is queued and picked up by the worker. Recovery is available from the
 local command line only.
@@ -69,6 +75,12 @@ Get-ScheduledTask -TaskName 'JebicksonShop Backup'
 Get-ScheduledTaskInfo -TaskName 'JebicksonShop Backup'
 Start-ScheduledTask -TaskName 'JebicksonShop Backup'
 ```
+
+A scheduler result of zero can mean that the poll had nothing due or the job
+was in its retry window. Use **/admin/backup** to compare the recorded local
+and off-site results. `CloudBackupFailed` alerts on a failed attempt and
+`CloudBackupOverdue` alerts when the recovery point is more than one hour past
+its due time. Both require the monitoring exporter and Prometheus to be running.
 
 ## Migration gate
 

@@ -9,6 +9,9 @@ from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from shop_api_docs import install_documentation
+from shop_resilience import liveness, metrics_lines
+
 from app.config import settings
 from app.database import engine, get_db
 from app.metrics import MeasureRequests, measure_database
@@ -57,6 +60,7 @@ app = FastAPI(
     description="Product catalog, categories, pricing, stock, and image URLs",
     version="1.0.0",
     lifespan=lifespan,
+    docs_url=None, redoc_url=None, openapi_url=None,
 )
 app.add_middleware(MeasureRequests)
 measure_database(engine.sync_engine)
@@ -64,7 +68,8 @@ measure_database(engine.sync_engine)
 
 @app.get("/metrics", include_in_schema=False)
 async def metrics() -> Response:
-    return Response(generate_latest(), headers={"Content-Type": CONTENT_TYPE_LATEST})
+    body = generate_latest() + ("\n".join(metrics_lines()) + "\n").encode()
+    return Response(body, headers={"Content-Type": CONTENT_TYPE_LATEST})
 
 app.include_router(products.router)
 app.include_router(products.admin_router)
@@ -78,6 +83,10 @@ app.include_router(stock_alerts.router)
 app.include_router(reviews.router)
 app.include_router(recommendations.router)
 app.include_router(recommendations.admin_router)
+
+
+app.add_api_route("/livez", liveness, methods=["GET"], include_in_schema=False)
+install_documentation(app)
 
 
 @app.get("/health", tags=["Health"])

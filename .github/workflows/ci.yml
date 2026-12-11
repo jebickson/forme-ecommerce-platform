@@ -1,4 +1,5 @@
 name: Platform CI
+run-name: Platform CI / ${{ inputs.verification || 'checks' }}
 
 on:
   push:
@@ -7,6 +8,12 @@ on:
   pull_request:
     paths-ignore: ['**/*.md', 'LICENSE']
   workflow_dispatch:
+    inputs:
+      verification:
+        description: Checks only, or isolated full-stack verification
+        type: choice
+        options: [checks, full-stack]
+        default: full-stack
 
 permissions:
   contents: read
@@ -17,6 +24,7 @@ concurrency:
 
 jobs:
   backend:
+    if: ${{ !github.event.repository.private || vars.SHOP_ALLOW_PRIVATE_CI == 'true' }}
     name: Backend (${{ matrix.service }})
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -39,12 +47,25 @@ jobs:
         run: bash infrastructure/ci/backend.sh
         env:
           SERVICE: ${{ matrix.service }}
+          SHOP_TEST_XML: ${{ runner.temp }}/shop-backend-private.xml
       - name: Verify backup safety guards
         if: matrix.service == 'user'
         run: python -m unittest discover -s infrastructure/backup -v
+      - name: Extract aggregate backend test report
+        if: ${{ !cancelled() }}
+        run: python infrastructure/ci/report.py pytest "$RUNNER_TEMP/shop-backend-private.xml" "$RUNNER_TEMP/shop-backend-summary.json"
+      - name: Upload aggregate backend test report
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: backend-${{ matrix.service }}
+          path: ${{ runner.temp }}/shop-backend-summary.json
+          retention-days: 3
+          if-no-files-found: error
 
   integration:
     name: Frontend, Compose and integration
+    if: ${{ !github.event.repository.private || vars.SHOP_ALLOW_PRIVATE_CI == 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     steps:
@@ -60,16 +81,24 @@ jobs:
         working-directory: frontend
         run: |
           npm ci
-          npx --no-install playwright install chromium --with-deps
       - name: Check TypeScript and ESLint
         working-directory: frontend
         run: |
           npm run lint
           npx --no-install tsc --noEmit
+      - name: Install Chromium for full-stack verification
+        if: github.event_name == 'workflow_dispatch' && inputs.verification == 'full-stack'
+        working-directory: frontend
+        run: npx --no-install playwright install chromium --with-deps
       - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
+        if: github.event_name == 'workflow_dispatch' && inputs.verification == 'full-stack'
       - name: Generate local image build configuration
+        if: github.event_name == 'workflow_dispatch' && inputs.verification == 'full-stack'
         run: python3 infrastructure/ci/bake.py > "$RUNNER_TEMP/shop-bake.json"
+        env:
+          SHOP_CI_CONTAINER_FRONTEND: '1'
       - uses: docker/bake-action@5be5f02ff8819ecd3092ea6b2e6261c31774f2b4 # v6.10.0
+        if: github.event_name == 'workflow_dispatch' && inputs.verification == 'full-stack'
         id: images
         with:
           source: .
@@ -77,15 +106,33 @@ jobs:
           load: true
           provenance: false
       - name: Run healthy isolated services, migration checks and browser suites
+        if: github.event_name == 'workflow_dispatch' && inputs.verification == 'full-stack'
+        id: browser
         run: bash infrastructure/ci/integration.sh
+        env:
+          SHOP_CI_CONTAINER_FRONTEND: '1'
+      - name: Run isolated Locust smoke
+        if: ${{ !cancelled() && steps.images.outcome == 'success' && steps.browser.outcome != 'skipped' }}
+        run: bash infrastructure/ci/locust-smoke.sh
       - name: Scan complete service images
         if: ${{ !cancelled() && steps.images.outcome == 'success' }}
-        run: python3 infrastructure/ci/scan-images.py
-      - name: Upload sanitized browser test summary
-        if: always()
+        run: python3 infrastructure/ci/scan-images.py --include-frontend --report-dir "$RUNNER_TEMP/shop-trivy"
+      - name: Verify API reference against the built services
+        if: ${{ !cancelled() && steps.images.outcome == 'success' }}
+        run: python3 infrastructure/api-docs/generate.py --check
+      - name: Upload sanitized full-stack reports
+        if: ${{ !cancelled() && github.event_name == 'workflow_dispatch' && inputs.verification == 'full-stack' }}
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with:
-          name: browser-summary
-          path: ${{ runner.temp }}/shop-browser-summary.txt
+          name: full-stack-reports
+          path: |
+            ${{ runner.temp }}/shop-browser-summary.txt
+            ${{ runner.temp }}/shop-migration-summary.txt
+            ${{ runner.temp }}/shop-locust-smoke.json
+            ${{ runner.temp }}/shop-trivy/*.json
           retention-days: 3
           if-no-files-found: ignore
+
+  full-security:
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.verification == 'full-stack' && (!github.event.repository.private || vars.SHOP_ALLOW_PRIVATE_CI == 'true') }}
+    uses: ./.github/workflows/security.yml

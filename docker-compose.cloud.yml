@@ -1,0 +1,167 @@
+# Apply after docker-compose.yml and docker-compose.secure.yml in a dedicated project.
+x-cloud-logs: &cloud-logs
+  logging:
+    driver: json-file
+    options:
+      max-size: "10m"
+      max-file: "2"
+
+x-cloud-db: &cloud-db
+  <<: *cloud-logs
+  ports: !reset []
+  mem_limit: 192m
+  shm_size: 32m
+  command: ["postgres", "-c", "shared_buffers=16MB", "-c", "work_mem=1MB", "-c", "max_connections=50"]
+
+services:
+  postgres-users:
+    <<: *cloud-db
+  postgres-products:
+    <<: *cloud-db
+  postgres-orders:
+    <<: *cloud-db
+  postgres-payments:
+    <<: *cloud-db
+  postgres-delivery:
+    <<: *cloud-db
+  postgres-notifications:
+    <<: *cloud-db
+  postgres-support:
+    <<: *cloud-db
+  user-service:
+    <<: *cloud-logs
+    ports: !reset []
+    mem_limit: 320m
+  product-service:
+    <<: *cloud-logs
+    ports: !reset []
+    mem_limit: 896m
+  cart-service:
+    <<: *cloud-logs
+    ports: !reset []
+    mem_limit: 192m
+  order-service:
+    <<: *cloud-logs
+    ports: !reset []
+    mem_limit: 512m
+  payment-service:
+    <<: *cloud-logs
+    ports: !reset []
+    mem_limit: 320m
+    command: ["sh", "-ec", "alembic current --check-heads && exec uvicorn ci_gateway:app --app-dir /ci --host 0.0.0.0 --port 8005"]
+    environment:
+      PYTHONPATH: /app:/ci
+      RAZORPAY_KEY_ID: rzp_test_ci_fixture
+      RAZORPAY_KEY_SECRET: fixture-only
+      RAZORPAY_WEBHOOK_SECRET: fixture-only
+    volumes:
+      - ./infrastructure/ci/ci_gateway.py:/ci/ci_gateway.py:ro
+  delivery-service:
+    <<: *cloud-logs
+    ports: !reset []
+    mem_limit: 256m
+  notification-service:
+    <<: *cloud-logs
+    ports: !reset []
+    mem_limit: 448m
+    environment:
+      EMAIL_PROVIDER: smtp
+      SMTP_HOST: mailpit
+      SMTP_PORT: "1025"
+      SMTP_USERNAME: ""
+      SMTP_PASSWORD: ""
+      SMTP_STARTTLS: "false"
+      SMTP_USE_TLS: "false"
+      BREVO_ENABLED: "false"
+      BREVO_API_KEY: ""
+      RESEND_ENABLED: "false"
+      RESEND_API_KEY: ""
+  support-service:
+    <<: *cloud-logs
+    ports: !reset []
+    mem_limit: 320m
+  redis:
+    <<: *cloud-logs
+    ports: !reset []
+    mem_limit: 384m
+    command:
+      - /bin/sh
+      - -ec
+      - |
+        case "$${REDIS_PASSWORD}" in ""|*[!0-9a-fA-F]*) exit 1 ;; esac
+        exec redis-server --requirepass "$${REDIS_PASSWORD}" --appendonly yes --maxmemory 192mb --maxmemory-policy noeviction
+  rabbitmq:
+    <<: *cloud-logs
+    ports: !reset []
+    mem_limit: 512m
+    volumes:
+      - ./infrastructure/cloud/rabbitmq.conf:/etc/rabbitmq/conf.d/40-cloud.conf:ro
+  mailpit:
+    <<: *cloud-logs
+    ports: !reset []
+    mem_limit: 128m
+    environment:
+      MP_MAX_MESSAGES: "500"
+  frontend:
+    <<: *cloud-logs
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile.cloud
+      args:
+        CLOUD_ORIGIN: ${SHOP_BROWSER_ORIGIN:?Specify the HTTPS storefront origin}
+    environment:
+      APP_ORIGIN: ${SHOP_BROWSER_ORIGIN:?Specify the HTTPS storefront origin}
+      STRICT_CSP: "1"
+      USER_SERVICE_URL: http://user-service:8001
+      PRODUCT_SERVICE_URL: http://product-service:8002
+      CART_SERVICE_URL: http://cart-service:8003
+      ORDER_SERVICE_URL: http://order-service:8004
+      PAYMENT_SERVICE_URL: http://payment-service:8005
+      DELIVERY_SERVICE_URL: http://delivery-service:8006
+      NOTIFICATION_SERVICE_URL: http://notification-service:8007
+      SUPPORT_SERVICE_URL: http://support-service:8008
+      ADMIN_USER_IDS: ${ADMIN_USER_IDS:-}
+      SUPPORT_AGENT_USER_IDS: ${SUPPORT_AGENT_USER_IDS:-}
+      OBSERVABILITY_PROMETHEUS_URL: http://prometheus:9090
+      OBSERVABILITY_INCIDENT_URL: http://incident-history:9190
+    mem_limit: 768m
+    restart: "on-failure:3"
+    stop_grace_period: 30s
+    security_opt: [no-new-privileges:true]
+    cap_drop: [ALL]
+    healthcheck:
+      test: ["CMD","node","-e","fetch('http://127.0.0.1:3000/login').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))"]
+      interval: 30s
+      timeout: 6s
+      start_period: 30s
+      retries: 3
+  caddy:
+    <<: *cloud-logs
+    image: caddy:2-alpine
+    environment:
+      CLOUD_HOST: ${CLOUD_HOST:?Specify localhost or an approved hostname}
+      CLOUD_TLS_ISSUER: ${CLOUD_TLS_ISSUER:-internal}
+    ports:
+      - "${CLOUD_BIND_IP:-127.0.0.1}:${CLOUD_HTTP_PORT:-3480}:80"
+      - "${CLOUD_BIND_IP:-127.0.0.1}:${CLOUD_HTTPS_PORT:-3444}:443"
+    networks: [default, ingress]
+    mem_limit: 128m
+    restart: "on-failure:3"
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:9095/healthz"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    volumes:
+      - ./infrastructure/cloud/Caddyfile:/etc/caddy/Caddyfile:ro
+      - cloud_caddy_data:/data
+      - cloud_caddy_config:/config
+
+networks:
+  default:
+    internal: true
+  ingress: {}
+
+volumes:
+  cloud_caddy_data:
+  cloud_caddy_config:

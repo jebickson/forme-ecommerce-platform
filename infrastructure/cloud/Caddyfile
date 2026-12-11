@@ -1,0 +1,31 @@
+{
+	admin off
+	persist_config off
+	skip_install_trust
+}
+
+http://127.0.0.1:9095 {
+	bind 127.0.0.1
+	respond /healthz 200
+}
+
+https://{$CLOUD_HOST} {
+	tls {
+		issuer {$CLOUD_TLS_ISSUER}
+	}
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options nosniff
+		-Server
+	}
+	@internal path /internal /internal/* /docs /docs/* /docs-assets/* /redoc /openapi.json /metrics /health /livez
+	handle @internal {
+		respond 404
+	}
+	handle /ws/support/* {
+		reverse_proxy support-service:8008
+	}
+	handle {
+		reverse_proxy frontend:3000
+	}
+}

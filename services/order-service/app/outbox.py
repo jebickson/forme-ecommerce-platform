@@ -5,6 +5,7 @@ from datetime import UTC, datetime
 from urllib.parse import quote
 
 import aio_pika
+from shop_resilience import backoff
 from aio_pika.abc import AbstractRobustConnection
 from sqlalchemy import select
 
@@ -29,21 +30,25 @@ class OrderOutboxPublisher:
         self._connection: AbstractRobustConnection | None = None
 
     async def run(self) -> None:
+        failures = 0
         while True:
             try:
-                published = await self.publish_pending()
+                async with asyncio.timeout(25):
+                    published = await self.publish_pending()
+                failures = 0
                 delay = 0.1 if published else settings.outbox_publish_interval_seconds
             except asyncio.CancelledError:
                 raise
             except Exception:
                 logger.warning("Order outbox publishing failed; it will retry.")
-                delay = settings.outbox_publish_interval_seconds
+                delay = backoff(failures, base=settings.outbox_publish_interval_seconds, limit=60)
+                failures += 1
             await asyncio.sleep(delay)
 
     async def publish_pending(self) -> int:
         if self._connection is None or self._connection.is_closed:
             self._connection = await aio_pika.connect_robust(_rabbitmq_url(), timeout=5)
-        channel = await self._connection.channel(publisher_confirms=True)
+        channel = await self._connection.channel(publisher_confirms=True, on_return_raises=True)
         exchange = await channel.declare_exchange(
             settings.domain_event_exchange,
             aio_pika.ExchangeType.TOPIC,
@@ -76,6 +81,7 @@ class OrderOutboxPublisher:
                                 ),
                                 routing_key=event.event_type,
                                 mandatory=True,
+                                timeout=5,
                             )
                         except Exception as error:
                             event.last_error = type(error).__name__

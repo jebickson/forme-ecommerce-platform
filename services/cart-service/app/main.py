@@ -7,6 +7,9 @@ from redis.asyncio import Redis
 from redis.exceptions import RedisError
 from starlette.responses import JSONResponse
 
+from shop_api_docs import install_documentation
+from shop_resilience import liveness
+
 from app.config import settings
 from app.dependencies import get_redis
 from app.products import (
@@ -35,6 +38,8 @@ async def service_lifespan(app: FastAPI):
         encoding="utf-8",
         decode_responses=True,
         health_check_interval=30,
+        socket_connect_timeout=1,
+        socket_timeout=2,
     )
     app.state.product_client = ProductClient(
         base_url=settings.product_service_url,
@@ -54,6 +59,7 @@ app = FastAPI(
     ),
     version="1.0.0",
     lifespan=lifespan,
+    docs_url=None, redoc_url=None, openapi_url=None,
 )
 app.include_router(cart_router)
 
@@ -93,6 +99,10 @@ async def redis_error_handler(
         status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
         content={"detail": "Cart storage is temporarily unavailable."},
     )
+
+
+app.add_api_route("/livez", liveness, methods=["GET"], include_in_schema=False)
+install_documentation(app)
 
 
 @app.get("/health", response_model=HealthResponse, tags=["Health"])

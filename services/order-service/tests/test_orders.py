@@ -4,6 +4,7 @@ from datetime import UTC, datetime, timedelta
 import pytest
 from sqlalchemy import select
 
+from app.clients import DownstreamError
 from app.models import Order, OrderOutboxEvent
 from app.services.orders import release_finished_reservations
 
@@ -18,15 +19,31 @@ async def create_address(client, payload: dict[str, object]) -> str:
 async def test_checkout_uses_current_product_price_and_is_idempotent(
     test_context,
     address_payload,
+    monkeypatch,
 ):
     client = test_context["client"]
     address_id = await create_address(client, address_payload)
     key = str(uuid.uuid4())
+    cart = test_context["cart"]
+    later_cart = cart.cart.model_copy(
+        update={"checkout_version": uuid.uuid4(),
+                "items": [cart.cart.items[0].model_copy(update={"quantity": 1})]}
+    )
+    clear_cart = cart.clear_cart
+
+    async def clear_and_empty_cart(token, version):
+        cleared = await clear_cart(token, version)
+        if cleared:
+            cart.cart = cart.cart.model_copy(update={"items": [], "checkout_version": None})
+        return cleared
+
+    monkeypatch.setattr(cart, "clear_cart", clear_and_empty_cart)
     response = await client.post(
         "/orders",
         json={"address_id": address_id},
         headers={"Idempotency-Key": key},
     )
+    cart.cart = later_cart
     repeated = await client.post(
         "/orders",
         json={"address_id": address_id},
@@ -41,8 +58,10 @@ async def test_checkout_uses_current_product_price_and_is_idempotent(
     assert body["order"]["items"][0]["product_name"] == "Stoneware table lamp"
     assert body["order"]["items"][0]["unit_price"] == "125.50"
     assert body["cart_cleared"] is True
+    assert repeated.json()["cart_cleared"] is False
     assert len(test_context["products"].reservations) == 1
-    assert test_context["cart"].clear_count == 2
+    assert cart.clear_count == 1
+    assert cart.cart == later_cart
     event = await test_context["db_session"].scalar(
         select(OrderOutboxEvent).where(
             OrderOutboxEvent.event_type == "order.confirmed.v1"
@@ -50,6 +69,61 @@ async def test_checkout_uses_current_product_price_and_is_idempotent(
     )
     assert event is not None
     assert event.payload["order_id"] == body["order"]["id"]
+
+
+@pytest.mark.asyncio
+async def test_first_checkout_preserves_cart_edit_during_reservation(test_context, address_payload, monkeypatch):
+    client = test_context["client"]
+    address_id = await create_address(client, address_payload)
+    cart = test_context["cart"]
+    products = test_context["products"]
+    reserve = products.reserve
+    updated_cart = cart.cart.model_copy(
+        update={"checkout_version": uuid.uuid4(),
+                "items": [cart.cart.items[0].model_copy(update={"quantity": 3})]}
+    )
+
+    async def reserve_after_edit(request):
+        cart.cart = updated_cart
+        return await reserve(request)
+
+    monkeypatch.setattr(products, "reserve", reserve_after_edit)
+    options = {"json": {"address_id": address_id}, "headers": {"Idempotency-Key": str(uuid.uuid4())}}
+    placed = await client.post("/orders", **options)
+    replay = await client.post("/orders", **options)
+    assert placed.status_code == replay.status_code == 201
+    assert placed.json()["order"]["id"] == replay.json()["order"]["id"]
+    assert placed.json()["order"]["items"][0]["quantity"] == 2
+    assert not placed.json()["cart_cleared"]
+    assert cart.cart == updated_cart
+    assert len(products.reservations) == cart.clear_count == 1
+
+
+@pytest.mark.asyncio
+async def test_interrupted_reservation_can_resume_with_the_same_order_and_reservation(test_context, address_payload, monkeypatch):
+    client = test_context["client"]
+    address_id = await create_address(client, address_payload)
+    cart = test_context["cart"]
+    products = test_context["products"]
+    reserve = products.reserve
+    reservations = {}
+
+    async def reply(request):
+        if request.reservation_id not in reservations:
+            reservations[request.reservation_id] = await reserve(request)
+            raise DownstreamError("The reservation response was lost")
+        return reservations[request.reservation_id]
+
+    monkeypatch.setattr(products, "reserve", reply)
+    options = {"json": {"address_id": address_id}, "headers": {"Idempotency-Key": str(uuid.uuid4())}}
+    failed = await client.post("/orders", **options)
+    assert failed.status_code == 503
+    saved = await test_context["db_session"].scalar(select(Order))
+    assert saved.status == "reservation_pending" and cart.clear_count == 0
+    recovered = await client.post("/orders", **options)
+    assert recovered.status_code == 201
+    assert recovered.json()["order"]["id"] == str(saved.id)
+    assert len(reservations) == len(products.reservations) == cart.clear_count == 1
 
 
 @pytest.mark.asyncio

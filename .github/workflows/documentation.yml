@@ -1,0 +1,64 @@
+name: Documentation
+
+on:
+  push:
+    branches: [main]
+    paths: ['docs/**', '*.md', 'mkdocs.yml', 'infrastructure/api-docs/**', '.github/workflows/documentation.yml']
+  pull_request:
+    paths: ['docs/**', '*.md', 'mkdocs.yml', 'infrastructure/api-docs/**', '.github/workflows/documentation.yml']
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: Publish the public reference to GitHub Pages after approval
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: docs-${{ github.ref }}-${{ github.event_name }}
+  cancel-in-progress: true
+
+jobs:
+  validate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a309ff8b426b58ec0e2a45f0f869d46889d02405 # v6.2.0
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@6044e13b5dc448c55e2357c09f80417699197238 # v6.2.0
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: infrastructure/api-docs/package-lock.json
+      - run: python -m pip install -r infrastructure/api-docs/requirements.txt
+      - run: npm ci --ignore-scripts --prefix infrastructure/api-docs
+      - run: python -m mkdocs build --strict
+      - run: node infrastructure/api-docs/validate-mermaid.mjs
+      - run: python infrastructure/api-docs/prepare.py validate --site
+      - name: Package public Pages artifact
+        if: github.event_name == 'workflow_dispatch' && inputs.publish && vars.DOCS_PAGES_APPROVED == 'true' && !github.event.repository.private && github.ref_name == github.event.repository.default_branch
+        uses: actions/upload-pages-artifact@56afc609e74202658d3ffba0e8f6dda462b719fa # v3.0.1
+        with:
+          path: .local-backups/documentation-site
+
+  deploy:
+    needs: validate
+    if: github.event_name == 'workflow_dispatch' && inputs.publish && vars.DOCS_PAGES_APPROVED == 'true' && !github.event.repository.private && github.ref_name == github.event.repository.default_branch
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.pages.outputs.page_url }}
+    steps:
+      - name: Publish approved public reference
+        uses: actions/deploy-pages@d6db90164ac5ed86f2b6aed7e0febac5b3c0c03e # v4.0.5
+        id: pages

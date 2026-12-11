@@ -2,7 +2,7 @@ import asyncio
 import hashlib
 import json
 from decimal import Decimal
-from uuid import UUID
+from uuid import UUID, uuid4
 
 from fastapi import HTTPException, status
 from redis.asyncio import Redis
@@ -17,6 +17,28 @@ from app.schemas import (
     CartResponse,
     GuestCartMergeRequest,
 )
+
+_READ_CART = """
+local items = redis.call('HVALS', KEYS[1])
+if #items == 0 then return {'', items} end
+local version = redis.call('GET', KEYS[2])
+if not version then
+  version = ARGV[1]
+  local ttl = redis.call('PTTL', KEYS[1])
+  if ttl > 0 then
+    redis.call('PSETEX', KEYS[2], ttl, version)
+  else
+    redis.call('SET', KEYS[2], version, 'EX', ARGV[2])
+  end
+end
+return {version, items}
+"""
+
+_CLEAR_CHECKOUT = """
+if redis.call('GET', KEYS[2]) ~= ARGV[1] then return 0 end
+redis.call('DEL', KEYS[1], KEYS[2])
+return 1
+"""
 
 _MUTATE_ITEM = """
 local raw = redis.call('HGET', KEYS[1], ARGV[1])
@@ -37,11 +59,21 @@ end
 incoming.quantity = quantity
 redis.call('HSET', KEYS[1], ARGV[1], cjson.encode(incoming))
 redis.call('EXPIRE', KEYS[1], tonumber(ARGV[6]))
+redis.call('SET', KEYS[2], ARGV[7], 'EX', ARGV[6])
 return {1}
 """
 
 _REMOVE_ITEM = """
-redis.call('HDEL', KEYS[1], ARGV[1])
+if redis.call('HDEL', KEYS[1], ARGV[1]) == 1 then
+  local ttl = redis.call('PTTL', KEYS[1])
+  if ttl > 0 then
+    redis.call('PSETEX', KEYS[2], ttl, ARGV[2])
+  elseif ttl == -1 then
+    redis.call('SET', KEYS[2], ARGV[2], 'EX', ARGV[3])
+  else
+    redis.call('DEL', KEYS[2])
+  end
+end
 return 1
 """
 
@@ -57,6 +89,7 @@ for index = 1, #ARGV - 1 do
   end
 end
 redis.call('EXPIRE', KEYS[1], tonumber(ARGV[#ARGV]))
+redis.call('EXPIRE', KEYS[2], tonumber(ARGV[#ARGV]))
 return 1
 """
 
@@ -87,7 +120,10 @@ if existing_count + added_count > tonumber(ARGV[4]) then return {-2} end
 for index = 1, #updates do
   redis.call('HSET', KEYS[1], updates[index][1], updates[index][2])
 end
-if #updates > 0 then redis.call('EXPIRE', KEYS[1], tonumber(ARGV[3])) end
+if #updates > 0 then
+  redis.call('EXPIRE', KEYS[1], tonumber(ARGV[3]))
+  redis.call('SET', KEYS[3], ARGV[5], 'EX', ARGV[3])
+end
 redis.call('SET', KEYS[2], ARGV[1], 'EX', tonumber(ARGV[3]))
 return {1}
 """
@@ -103,9 +139,10 @@ class CartService:
         self._redis = redis
         self._products = products
         self._key = f"{settings.cart_key_prefix}:{user_id}"
+        self._version_key = f"{self._key}:checkout-version"
 
     async def get_cart(self, refresh_products: bool = True) -> CartResponse:
-        records = await self._read_records()
+        version, records = await self._read_records()
         if refresh_products and records:
             refreshed = await asyncio.gather(
                 *(self._refresh_record(record) for record in records)
@@ -113,29 +150,32 @@ class CartService:
             if refreshed:
                 await self._redis.eval(
                     _REFRESH_SNAPSHOTS,
-                    1,
+                    2,
                     self._key,
+                    self._version_key,
                     *(
                         [record.model_dump_json() for record in refreshed]
                         + [settings.cart_ttl_seconds]
                     ),
                 )
-                records = await self._read_records()
-        return self._response(records)
+                version, records = await self._read_records()
+        return self._response(records, version)
 
     async def add_item(self, request: CartAddRequest) -> CartResponse:
         product = await self._products.get_product(str(request.product_id))
         incoming = CartRecord(product=product, quantity=request.quantity)
         result = await self._redis.eval(
             _MUTATE_ITEM,
-            1,
+            2,
             self._key,
+            self._version_key,
             str(request.product_id),
             incoming.model_dump_json(),
             request.quantity,
             "add",
             settings.max_cart_items,
             settings.cart_ttl_seconds,
+            str(uuid4()),
         )
         self._check_mutation_result(result)
         return await self.get_cart(refresh_products=False)
@@ -149,25 +189,35 @@ class CartService:
         incoming = CartRecord(product=product, quantity=request.quantity)
         result = await self._redis.eval(
             _MUTATE_ITEM,
-            1,
+            2,
             self._key,
+            self._version_key,
             str(product_id),
             incoming.model_dump_json(),
             request.quantity,
             "set",
             settings.max_cart_items,
             settings.cart_ttl_seconds,
+            str(uuid4()),
         )
         self._check_mutation_result(result)
         return await self.get_cart(refresh_products=False)
 
     async def remove_item(self, product_id: UUID) -> CartResponse:
-        await self._redis.eval(_REMOVE_ITEM, 1, self._key, str(product_id))
+        await self._redis.eval(
+            _REMOVE_ITEM, 2, self._key, self._version_key, str(product_id),
+            str(uuid4()), settings.cart_ttl_seconds,
+        )
         return await self.get_cart(refresh_products=False)
 
     async def clear(self) -> CartResponse:
-        await self._redis.delete(self._key)
+        await self._redis.delete(self._key, self._version_key)
         return self._response([])
+
+    async def clear_checkout(self, version: UUID) -> bool:
+        return bool(await self._redis.eval(
+            _CLEAR_CHECKOUT, 2, self._key, self._version_key, str(version),
+        ))
 
     async def merge_guest_cart(
         self,
@@ -206,9 +256,10 @@ class CartService:
 
         result = await self._redis.eval(
             _MERGE_GUEST_CART,
-            2,
+            3,
             self._key,
             merge_key,
+            self._version_key,
             fingerprint,
             json.dumps(
                 [record.model_dump(mode="json") for record in records],
@@ -216,6 +267,7 @@ class CartService:
             ),
             settings.cart_ttl_seconds,
             settings.max_cart_items,
+            str(uuid4()),
         )
         self._check_merge_result(result)
         return await self.get_cart(refresh_products=False)
@@ -232,13 +284,16 @@ class CartService:
             update={"product": product, "is_available": True}
         )
 
-    async def _read_records(self) -> list[CartRecord]:
-        stored = await self._redis.hgetall(self._key)
-        records = [CartRecord.model_validate_json(value) for value in stored.values()]
-        return sorted(records, key=lambda record: record.product.name.casefold())
+    async def _read_records(self) -> tuple[UUID | None, list[CartRecord]]:
+        version, stored = await self._redis.eval(
+            _READ_CART, 2, self._key, self._version_key, str(uuid4()), settings.cart_ttl_seconds,
+        )
+        records = [CartRecord.model_validate_json(value) for value in stored]
+        return (UUID(version) if version else None,
+                sorted(records, key=lambda record: record.product.name.casefold()))
 
     @staticmethod
-    def _response(records: list[CartRecord]) -> CartResponse:
+    def _response(records: list[CartRecord], version: UUID | None = None) -> CartResponse:
         lines: list[CartLine] = []
         subtotal = Decimal("0.00")
         for record in records:
@@ -258,6 +313,7 @@ class CartService:
             items=lines,
             subtotal=subtotal.quantize(Decimal("0.01")),
             item_count=sum(record.quantity for record in records),
+            checkout_version=version,
         )
 
     @staticmethod

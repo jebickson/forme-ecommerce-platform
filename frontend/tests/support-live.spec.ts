@@ -34,9 +34,10 @@ test("authenticated support chat sends both ways and preserves conversations", a
   test.skip(!customerState || !adminState || !otherCustomerState || process.env.SUPPORT_E2E_SAFE_MAIL !== "1",
     "Provide three authenticated storage states and confirm this test environment uses Mailpit only.");
   test.setTimeout(90_000);
-  const customer = await browser.newContext({ baseURL, storageState: customerState });
-  const admin = await browser.newContext({ baseURL, storageState: adminState });
-  const otherCustomer = await browser.newContext({ baseURL, storageState: otherCustomerState });
+  const contextOptions = { baseURL, ignoreHTTPSErrors: baseURL === "https://localhost:13443" };
+  const customer = await browser.newContext({ ...contextOptions, storageState: customerState });
+  const admin = await browser.newContext({ ...contextOptions, storageState: adminState });
+  const otherCustomer = await browser.newContext({ ...contextOptions, storageState: otherCustomerState });
   try {
     const shopper = await customer.newPage();
     const agent = await admin.newPage();

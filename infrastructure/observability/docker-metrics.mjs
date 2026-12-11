@@ -75,6 +75,10 @@ async function backupMetrics() {
       add("recovery_success", Number(state.recovery.success === true));
       add("recovery_duration_seconds", state.recovery.duration_seconds);
     }
+    if (state.cloud?.enabled === true) {
+      if (typeof state.cloud.success === "boolean") add("cloud_attempt_success", Number(state.cloud.success));
+      add("cloud_next_due_timestamp_seconds", state.cloud.next_due ?? state.cloud.last_attempt);
+    }
     for (const kind of ["db", "files", "full"]) {
       const latest = state.history.find((item) => item.kind === kind);
       if (!latest) continue;

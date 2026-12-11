@@ -3,6 +3,7 @@ import uuid
 from typing import Annotated
 
 import httpx
+from shop_resilience import ResilientClient
 from contextlib import asynccontextmanager
 from fastapi import Depends, Header, HTTPException, Request, status
 from fastapi.security import OAuth2PasswordBearer
@@ -106,7 +107,8 @@ _session_http: httpx.AsyncClient | None = None
 @asynccontextmanager
 async def session_http_pool():
     global _session_http
-    async with httpx.AsyncClient(
+    async with ResilientClient(
+        dependency="user-service",
         timeout=httpx.Timeout(3, connect=1, pool=0.75),
         limits=httpx.Limits(max_connections=20, max_keepalive_connections=10),
     ) as client:
@@ -122,7 +124,7 @@ async def _session_connection():
     if _session_http is not None:
         yield _session_http
     else:
-        async with httpx.AsyncClient(timeout=3) as client:
+        async with ResilientClient(dependency="user-service", timeout=3) as client:
             yield client
 
 

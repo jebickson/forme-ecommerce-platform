@@ -3,6 +3,9 @@ import logging
 from contextlib import asynccontextmanager, suppress
 from typing import Annotated
 
+from shop_api_docs import install_documentation
+from shop_resilience import liveness
+
 from fastapi import Depends, FastAPI, HTTPException, status
 from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
@@ -54,10 +57,15 @@ app = FastAPI(
     ),
     version="1.0.0",
     lifespan=lifespan,
+    docs_url=None, redoc_url=None, openapi_url=None,
 )
 app.include_router(shipments_router)
 app.include_router(admin_router)
 app.include_router(internal_router)
+
+
+app.add_api_route("/livez", liveness, methods=["GET"], include_in_schema=False)
+install_documentation(app)
 
 
 @app.get("/health", tags=["Health"])

@@ -23,6 +23,7 @@ const stateSchema = z.object({
   running: kind.nullish(),
   cloud: z.object({
     enabled: z.boolean(), running: z.boolean().optional(), success: z.boolean().optional(),
+    failure_code: z.enum(["source_unavailable", "offsite_failed", "interrupted"]).optional(),
     last_attempt: numeric.optional(), last_verified: numeric.optional(), next_due: numeric.optional(),
     used_bytes: numeric.optional(), free_bytes: numeric.optional(),
   }).optional(),
@@ -55,10 +56,11 @@ export async function GET() {
       state(), exists(requestFile), exists(path.join(control, "claimed.json")),
     ]);
     const now = Date.now() / 1000;
+    const cloudDue = summary.cloud?.next_due ?? summary.cloud?.last_attempt;
     return body({
       ...summary, pending: requested || claimed,
       worker_recent: now - summary.last_checked < 15 * 60,
-      cloud_overdue: Boolean(summary.cloud?.enabled && summary.cloud.next_due && now > summary.cloud.next_due + 3600),
+      cloud_overdue: Boolean(summary.cloud?.enabled && cloudDue && now > cloudDue + 3600),
     });
   } catch {
     return body({ detail: "Local backup status is unavailable." }, 503);

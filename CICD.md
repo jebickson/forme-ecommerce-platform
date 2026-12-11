@@ -7,9 +7,9 @@ They never receive deployment or provider secrets.
 
 | Workflow | Trigger | Result |
 | --- | --- | --- |
-| Platform CI | Push to main, pull request, manual | Eight-service pytest matrix, frontend lint and types, production build, eight Docker builds, full image scans, migration and health checks, storefront and authenticated Playwright |
+| Platform CI | Push to main, pull request, manual | Eight pytest jobs and frontend lint/types on ordinary changes. The manual `full-stack` mode adds nine Docker images, the Next.js production build, migrations, Playwright, Locust smoke, Trivy and the reusable Security checks workflow. |
 | Security checks | Push to main, pull request, manual | Gitleaks over Git history, tracked-private-file check, Bandit, pip-audit and npm audit |
-| Prepare or publish release | Manual, default branch | Check current CI and security results for the exact commit, prepare versioned source and release notes, optionally publish after approval |
+| Prepare or publish release | Manual, default branch | Require a successful manual full-stack run with the image scan executed for the exact commit, then prepare versioned source and release notes. Publication still requires approval. |
 | Deployment rehearsal | Manual, default branch | Start a disposable stack, check health and migrations, back up seven test databases, restore them into separate databases, then run the smoke and browser tests |
 
 Documentation-only changes skip the automatic workflows. Use manual runs for a
@@ -30,17 +30,65 @@ filters can leave required checks pending.
    want publishing. If the plan lacks the required approval controls, keep the
    workflow in preview mode. GHCR writes, when explicitly selected, use the
    job-scoped token. The repository must grant it write access to each package.
-3. Standard hosted runners are free for public repositories. GitHub Free
-   includes 2,000 hosted minutes per month for private repositories, 500 MB
-   artifact storage and 10 GB repository cache storage under GitHub's published
-   terms. Set a zero-dollar budget with **Stop usage when budget limit is
-   reached** where available, and leave paid runners and overage billing off.
+3. Standard hosted runners are free for public repositories. GitHub currently
+   lists a monthly included compute allowance of USD 12 on GitHub Free for
+   private repositories, with 500 MB artifact storage and 10 GB repository
+   cache storage included. Check the remaining allowance in GitHub Billing.
+   Keep paid runners and overage billing off. Leave `SHOP_ALLOW_PRIVATE_CI`
+   unset in a private repository until you have confirmed a no-overage setup
+   and adequate remaining allowance. These verification jobs skip on private
+   repositories by default. Enable the variable only for the verification
+   period, then unset it. The repository's existing visibility can remain as is.
    Dependabot uses monthly grouped updates. There are no scheduled workflow
    runs. [GitHub Actions billing](https://docs.github.com/en/billing/concepts/product-billing/github-actions)
 4. Dependencies use pip and npm caches. Image layers use per-service Buildx
    cache scopes, with pull requests reading the cache. Superseded CI and
    security runs are cancelled. Artifacts expire after three days. CI uploads
-   browser totals only, and release preview uploads checksums and notes.
+   aggregate test totals and allowlisted scanner summaries. Raw XML and JSON
+   reports, Playwright auth storage, request traces, screenshots, environment
+   files, Docker images and backup archives stay on the disposable runner.
+
+## Run full verification remotely
+
+This checkout has no release deployment step in Platform CI. After reviewing
+the diff, explicitly publish the workflow changes to the repository. GitHub
+requires the workflow to exist on the default branch before manual dispatch.
+In the browser, open **Actions → Platform CI → Run workflow**, select the
+branch and choose **full-stack**. The **checks** option runs the lower-cost
+backend and frontend checks. Push and PR verification use the same check jobs.
+
+From PowerShell with the authenticated GitHub CLI, after the workflow is on GitHub:
+
+```powershell
+$Repo = 'jebickson/forme-ecommerce-platform'
+gh auth status
+gh workflow run ci.yml --repo $Repo --ref main -f verification=full-stack
+gh run list --repo $Repo --workflow ci.yml --event workflow_dispatch --limit 5
+$RunId = Read-Host 'Enter the database ID of the full-stack run'
+gh run watch $RunId --repo $Repo --exit-status
+gh run download $RunId --repo $Repo --dir .local-backups/remote-ci-reports
+```
+
+The full run tests a fresh PostgreSQL, Redis and RabbitMQ environment using
+Mailpit and the Razorpay mock. It checks the installed revision in each of
+the seven databases, builds the standalone Next.js image once, uses that image
+for storefront and authenticated Playwright, then scans that same image and
+the eight backend images. The separate 10-user, 30-second Locust run reuses the
+backend images and its existing safety checks. It checks request activity,
+errors and invariants. Results on a shared runner cannot establish production
+capacity. Download the sanitized summaries from **Artifacts**. Code, images and
+fixture data stay unpublished.
+
+For private repositories, allow up to 230 runner-minutes for one full-stack
+attempt based on the sum of job timeouts. Actual billing depends on which jobs
+execute and their duration. Review the account's shared allowance before
+dispatching or rerunning. The full-stack run displays Trivy findings at all
+severities and fails for high or critical findings, potential secret matches,
+or an unusable scanner result.
+
+Use **Actions → Deployment rehearsal → local-rehearsal** separately when
+backup and restore rehearsal is needed. It uses Docker-native isolated fixtures
+and does not touch the workstation or its Google Drive backup policy.
 
 ## Local checks
 

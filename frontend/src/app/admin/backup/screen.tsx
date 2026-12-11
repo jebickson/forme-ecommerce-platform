@@ -16,6 +16,7 @@ type Backup = {
   integrity: Check | null;
   cloud?: {
     enabled: boolean; running?: boolean; success?: boolean; last_attempt?: number;
+    failure_code?: "source_unavailable" | "offsite_failed" | "interrupted";
     last_verified?: number; next_due?: number; used_bytes?: number; free_bytes?: number;
   };
   recovery: (Check & { duration_seconds: number; databases?: number }) | null;
@@ -27,6 +28,11 @@ type Backup = {
 };
 
 const label = { db: "Databases", files: "Files and infrastructure", full: "Full recovery point" };
+const cloudFailure = {
+  source_unavailable: "The cloud backup needs a recent verified database snapshot and a verified file snapshot. Check the local backup sources.",
+  offsite_failed: "The scheduled cloud backup failed during the off-site job. Check the local backup task.",
+  interrupted: "The scheduled cloud backup was interrupted. The worker will retry when due.",
+};
 const date = (value: number | null | undefined) => value
   ? new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" }).format(value * 1000)
   : "No record yet";
@@ -75,7 +81,8 @@ export default function BackupScreen() {
             {lowStorage && <p>The backup repository or free space is at its configured limit.</p>}
             {failedLocal.map((kind) => <p key={kind}>Latest backup failed for {label[kind].toLowerCase()}.</p>)}
             {data.integrity?.success === false && <p>The latest repository integrity check failed.</p>}
-            {cloud?.enabled && cloud.success === false && <p>The last scheduled cloud backup failed. Check the local backup task.</p>}
+            {cloud?.enabled && cloud.success === false &&
+              <p>{cloud.failure_code ? cloudFailure[cloud.failure_code] : "The last scheduled cloud backup failed. Check the local backup task."}</p>}
             {data.cloud_overdue && <p>The next encrypted cloud recovery point is overdue.</p>}
           </div> : null}
         <dl className="mt-6 grid gap-3 sm:grid-cols-2 xl:grid-cols-3">

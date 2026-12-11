@@ -1,0 +1,9 @@
+[Unit]
+Description=JebicksonShop cloud host encrypted backup
+
+[Service]
+Type=oneshot
+WorkingDirectory=%h/JebicksonShop
+ExecStart=/usr/bin/python3 infrastructure/cloud/manage.py shop-cloud-preview backup-tick
+UMask=0077
+TimeoutStartSec=1h

@@ -1,6 +1,7 @@
 import uuid
 
 import httpx
+from shop_resilience import ResilientClient
 
 from app.config import settings
 from app.schemas import UserContact
@@ -9,7 +10,8 @@ from pydantic import TypeAdapter
 
 class UserContactClient:
     def __init__(self) -> None:
-        self._client = httpx.AsyncClient(
+        self._client = ResilientClient(
+            dependency="user-service",
             base_url=settings.user_service_url.rstrip("/"),
             timeout=httpx.Timeout(
                 settings.request_read_timeout,

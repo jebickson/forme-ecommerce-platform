@@ -1,9 +1,30 @@
 # Opt-in profile for isolated verification and hardened local deployment.
+x-persistent-runtime: &persistent-runtime
+  restart: unless-stopped
+  stop_grace_period: 45s
+
 services:
+  postgres-users:
+    <<: *persistent-runtime
+  postgres-products:
+    <<: *persistent-runtime
+  postgres-orders:
+    <<: *persistent-runtime
+  postgres-payments:
+    <<: *persistent-runtime
+  postgres-delivery:
+    <<: *persistent-runtime
+  postgres-notifications:
+    <<: *persistent-runtime
+  postgres-support:
+    <<: *persistent-runtime
   redis:
+    <<: *persistent-runtime
     environment:
       REDIS_PASSWORD: "${HARDENED_REDIS_PASSWORD:?Initialize hardened credentials}"
   rabbitmq:
+    <<: *persistent-runtime
+    stop_grace_period: 90s
     volumes:
       - ./infrastructure/security/rabbit-permissions.sh:/etc/rabbitmq/shop-permissions.sh:ro
     command: ["/bin/sh", "/etc/rabbitmq/shop-permissions.sh"]

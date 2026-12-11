@@ -1,8 +1,16 @@
 x-service-security: &service-security
+  restart: "on-failure:3"
+  stop_grace_period: 30s
   security_opt:
     - no-new-privileges:true
   cap_drop:
     - ALL
+
+x-resilience-environment: &resilience-environment
+  RESILIENCE_FAILURE_THRESHOLD: "${RESILIENCE_FAILURE_THRESHOLD:-3}"
+  RESILIENCE_OPEN_SECONDS: "${RESILIENCE_OPEN_SECONDS:-10}"
+  RESILIENCE_DEADLINE_SECONDS: "${RESILIENCE_DEADLINE_SECONDS:-6}"
+  RESILIENCE_READ_RETRIES: "${RESILIENCE_READ_RETRIES:-1}"
 
 services:
 
@@ -168,7 +176,8 @@ services:
         rabbitmqctl await_startup
         rabbitmqctl change_password "$$RABBITMQ_APP_USER" "$$RABBITMQ_APP_PASSWORD"
         rabbitmqctl set_user_tags "$$RABBITMQ_APP_USER" delivery
-        rabbitmqctl set_permissions -p / "$$RABBITMQ_APP_USER" '^(forme\.(payment\.events|payment\.completed\.v1|events|notification\..*))$$' '^(forme\.(payment\.events|payment\.completed\.v1|events|notification\..*))$$' '^(forme\.(payment\.events|payment\.completed\.v1|events|notification\..*))$$'
+        permission='^forme\.(payment\.events|payment\.completed\.v1|events|notification\..*|delivery\.payment\.(recovery|retry|dead-letter)\.v1)$$'
+        rabbitmqctl set_permissions -p / "$$RABBITMQ_APP_USER" "$$permission" "$$permission" "$$permission"
         touch /tmp/rabbitmq-app-configured
         wait "$$rabbit_pid"
     ports:
@@ -189,6 +198,9 @@ services:
     build:
       context: ./services/user-service
       dockerfile: Dockerfile
+      additional_contexts:
+        resilience: ./infrastructure/resilience
+        api_docs: ./infrastructure/api-docs
     ports:
       - "${SHOP_BIND_IP:-127.0.0.1}:8001:8001"
     environment:
@@ -224,9 +236,13 @@ services:
     build:
       context: ./services/product-service
       dockerfile: Dockerfile
+      additional_contexts:
+        resilience: ./infrastructure/resilience
+        api_docs: ./infrastructure/api-docs
     ports:
       - "${SHOP_BIND_IP:-127.0.0.1}:8002:8002"
     environment:
+      <<: *resilience-environment
       USER_SERVICE_URL: http://user-service:8001
       ORDER_SERVICE_URL: http://order-service:8004
       REDIS_URL: "${REDIS_URL_BASE:-redis://redis:6379}/2"
@@ -256,9 +272,13 @@ services:
     build:
       context: ./services/cart-service
       dockerfile: Dockerfile
+      additional_contexts:
+        resilience: ./infrastructure/resilience
+        api_docs: ./infrastructure/api-docs
     ports:
       - "${SHOP_BIND_IP:-127.0.0.1}:8003:8003"
     environment:
+      <<: *resilience-environment
       USER_SERVICE_URL: http://user-service:8001
       REDIS_URL: "${REDIS_URL_BASE:-redis://redis:6379}/1"
       PRODUCT_SERVICE_URL: http://product-service:8002
@@ -283,9 +303,13 @@ services:
     build:
       context: ./services/order-service
       dockerfile: Dockerfile
+      additional_contexts:
+        resilience: ./infrastructure/resilience
+        api_docs: ./infrastructure/api-docs
     ports:
       - "${SHOP_BIND_IP:-127.0.0.1}:8004:8004"
     environment:
+      <<: *resilience-environment
       USER_SERVICE_URL: http://user-service:8001
       DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres}@postgres-orders:5432/orders_db
       SECRET_KEY: ${SECRET_KEY:-local-dev-secret-key}
@@ -338,9 +362,13 @@ services:
     build:
       context: ./services/payment-service
       dockerfile: Dockerfile
+      additional_contexts:
+        resilience: ./infrastructure/resilience
+        api_docs: ./infrastructure/api-docs
     ports:
       - "${SHOP_BIND_IP:-127.0.0.1}:8005:8005"
     environment:
+      <<: *resilience-environment
       USER_SERVICE_URL: http://user-service:8001
       DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres}@postgres-payments:5432/payments_db
       SECRET_KEY: ${SECRET_KEY:-local-dev-secret-key}
@@ -377,9 +405,13 @@ services:
     build:
       context: ./services/delivery-service
       dockerfile: Dockerfile
+      additional_contexts:
+        resilience: ./infrastructure/resilience
+        api_docs: ./infrastructure/api-docs
     ports:
       - "${SHOP_BIND_IP:-127.0.0.1}:8006:8006"
     environment:
+      <<: *resilience-environment
       USER_SERVICE_URL: http://user-service:8001
       ORDER_DELIVERY_TOKEN: ${ORDER_DELIVERY_TOKEN:-}
       DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres}@postgres-delivery:5432/delivery_db
@@ -418,9 +450,13 @@ services:
     build:
       context: ./services/notification-service
       dockerfile: Dockerfile
+      additional_contexts:
+        resilience: ./infrastructure/resilience
+        api_docs: ./infrastructure/api-docs
     ports:
       - "${SHOP_BIND_IP:-127.0.0.1}:8007:8007"
     environment:
+      <<: *resilience-environment
       PASSWORD_RESET_MAIL_TOKEN: ${PASSWORD_RESET_MAIL_TOKEN:-}
       DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres}@postgres-notifications:5432/notifications_db
       SECRET_KEY: ${SECRET_KEY:-local-dev-secret-key}
@@ -484,9 +520,13 @@ services:
     build:
       context: ./services/support-service
       dockerfile: Dockerfile
+      additional_contexts:
+        resilience: ./infrastructure/resilience
+        api_docs: ./infrastructure/api-docs
     ports:
       - "${SHOP_BIND_IP:-127.0.0.1}:8008:8008"
     environment:
+      <<: *resilience-environment
       DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres}@postgres-support:5432/support_db
       SECRET_KEY: ${SECRET_KEY:-local-dev-secret-key}
       ALGORITHM: ${ALGORITHM:-HS256}

@@ -9,6 +9,9 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.clients import CartClient, OrderClients, ProductClient
+from shop_api_docs import install_documentation
+from shop_resilience import liveness
+
 from app.config import settings
 from app.database import engine, get_db
 from app.outbox import OrderOutboxPublisher
@@ -73,6 +76,7 @@ app = FastAPI(
     ),
     version="1.0.0",
     lifespan=lifespan,
+    docs_url=None, redoc_url=None, openapi_url=None,
 )
 app.include_router(addresses.router)
 app.include_router(coupons_router)
@@ -85,6 +89,10 @@ app.include_router(payments.router)
 app.include_router(invoices.router)
 app.include_router(invoices.admin_router)
 app.include_router(analytics.router)
+
+
+app.add_api_route("/livez", liveness, methods=["GET"], include_in_schema=False)
+install_documentation(app)
 
 
 @app.get("/health", tags=["Health"])

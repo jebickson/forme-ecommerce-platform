@@ -251,7 +251,8 @@ class OrderService:
                     status_code=status.HTTP_409_CONFLICT,
                     detail="The inventory reservation expired. Start checkout again.",
                 )
-            if order.status == "reservation_pending":
+            resumed_reservation = order.status == "reservation_pending"
+            if resumed_reservation:
                 await self._complete_reservation(order)
             elif order.status == "reservation_failed":
                 raise HTTPException(
@@ -259,8 +260,8 @@ class OrderService:
                     detail=order.failure_reason or "Inventory could not be reserved.",
                 )
             cart_cleared = (
-                await self._clear_cart(access_token)
-                if order.status == "pending_payment"
+                await self._clear_cart(access_token, order.checkout_cart_version)
+                if resumed_reservation and order.status == "pending_payment"
                 else False
             )
             return CreateOrderResponse(
@@ -331,6 +332,7 @@ class OrderService:
             address_id=address.id,
             order_number=f"FORM-{now:%Y%m%d}-{order_id.hex[:8].upper()}",
             idempotency_key=idempotency_key,
+            checkout_cart_version=cart.checkout_version,
             status="reservation_pending",
             currency="INR",
             subtotal=Decimal("0.00"),
@@ -375,6 +377,7 @@ class OrderService:
             )
         )
         self._session.add(order)
+        should_clear_cart = True
         try:
             await self._session.commit()
         except IntegrityError:
@@ -386,12 +389,13 @@ class OrderService:
             if existing.coupon_code != coupon_code:
                 raise HTTPException(409, "This checkout was already submitted with a different coupon.")
             order = existing
+            should_clear_cart = order.status == "reservation_pending"
 
         if order.status == "reservation_pending":
             await self._complete_reservation(order)
         cart_cleared = (
-            await self._clear_cart(access_token)
-            if order.status == "pending_payment"
+            await self._clear_cart(access_token, order.checkout_cart_version)
+            if should_clear_cart and order.status == "pending_payment"
             else False
         )
         return CreateOrderResponse(
@@ -580,15 +584,16 @@ class OrderService:
         )
         await self._session.commit()
 
-    async def _clear_cart(self, access_token: str) -> bool:
+    async def _clear_cart(self, access_token: str, version: uuid.UUID | None) -> bool:
+        if version is None:
+            return False
         try:
-            await self._clients.cart.clear_cart(access_token)
+            return await self._clients.cart.clear_cart(access_token, version)
         except DownstreamError:
             logger.exception(
-                "Order committed but cart could not be cleared; checkout retry can clear it"
+                "Order committed but cart could not be cleared"
             )
             return False
-        return True
 
     async def _find_by_idempotency(
         self,

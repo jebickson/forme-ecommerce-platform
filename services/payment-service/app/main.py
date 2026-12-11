@@ -9,6 +9,9 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.clients import OrderClient
+from shop_api_docs import install_documentation
+from shop_resilience import liveness
+
 from app.config import settings
 from app.database import AsyncSessionLocal, engine, get_db
 from app.gateway import RazorpayGateway
@@ -78,11 +81,16 @@ app = FastAPI(
     ),
     version="1.0.0",
     lifespan=lifespan,
+    docs_url=None, redoc_url=None, openapi_url=None,
 )
 app.include_router(payments.router)
 app.include_router(payments.admin_router)
 app.include_router(webhooks.router)
 app.include_router(refunds.router)
+
+
+app.add_api_route("/livez", liveness, methods=["GET"], include_in_schema=False)
+install_documentation(app)
 
 
 @app.get("/health", tags=["Health"])

@@ -72,7 +72,7 @@ export default function CheckoutPage() {
       sessionStorage.removeItem(`forme-checkout:${scope}`);
       await queryClient.invalidateQueries({ queryKey: ["cart"] });
       if (!result.cart_cleared) {
-        toast.warning("Your order is confirmed, but the shopping bag could not be cleared.");
+        toast.warning("Your order was placed. Check your shopping bag before placing another order.");
       } else {
         toast.success("Your order is confirmed and awaiting payment.");
       }

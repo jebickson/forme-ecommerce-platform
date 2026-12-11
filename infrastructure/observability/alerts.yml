@@ -10,6 +10,10 @@ groups:
         expr: shop_service_ready == 0 or shop_dependency_up == 0
         for: 1m
         labels: {severity: critical}
+      - alert: DownstreamCircuitOpen
+        expr: shop_circuit_state{state="open"} == 1
+        for: 2m
+        labels: {severity: warning}
       - alert: HighContainerCPU
         expr: rate(shop_container_cpu_seconds_total[3m]) > 0.9
         for: 3m
@@ -57,6 +61,14 @@ groups:
         expr: shop_backup_last_attempt_success == 0
         for: 10m
         labels: {severity: warning}
+      - alert: CloudBackupFailed
+        expr: shop_backup_cloud_attempt_success == 0
+        for: 10m
+        labels: {severity: warning}
+      - alert: CloudBackupOverdue
+        expr: time() - shop_backup_cloud_next_due_timestamp_seconds > 3600
+        for: 10m
+        labels: {severity: critical}
       - alert: BackupMissing
         expr: |
           ((time() - shop_backup_last_database_timestamp_seconds > 22500)

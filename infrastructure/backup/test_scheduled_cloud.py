@@ -6,11 +6,21 @@ import time
 from unittest import TestCase
 from unittest.mock import Mock, patch
 
-from backup import BackupError
+from backup import BackupError, DATABASES
+from capture import require_running_sources
 from scheduled_cloud import DESTINATION, copy_due, expired_snapshots, tick
 
 
 class ScheduledCloudTests(TestCase):
+    def test_database_capture_requires_all_source_services_running(self):
+        source = Mock()
+        standby = ["postgres-" + name for name in DATABASES if name != "users"]
+        source.compose_run.return_value = "\n".join(standby).encode()
+        with self.assertRaisesRegex(BackupError, "source services are stopped: postgres-users"):
+            require_running_sources(source, "db")
+        source.compose_run.return_value += b"\npostgres-users"
+        require_running_sources(source, "db")
+
     def test_retention_protects_manual_unverified_and_newest_managed_points(self):
         now = datetime(2026, 12, 10, tzinfo=timezone.utc)
         managed = ["scheduled-cloud", "credential-free", "verified"]
@@ -47,8 +57,25 @@ class ScheduledCloudTests(TestCase):
             status = source.state.return_value["cloud"]
             self.assertFalse(status["success"])
             self.assertFalse(status["running"])
+            self.assertEqual(status["failure_code"], "offsite_failed")
             tick(source)
             copy.assert_called_once()
+
+    @patch("scheduled_cloud.Offsite")
+    def test_stale_local_point_is_classified_without_a_remote_copy(self, remote):
+        with tempfile.TemporaryDirectory() as root:
+            source = Mock(control=Path(root))
+            (source.control / "cloud-policy.json").write_text('{"repository": "id"}')
+            source.state.return_value = {"history": [
+                {"kind": "db", "verified": True, "started": time.time() - 7 * 3600},
+                {"kind": "files", "verified": True, "started": time.time()},
+            ]}
+            remote.return_value.writer_lock.return_value = nullcontext()
+            with self.assertRaisesRegex(BackupError, "recent verified database backup"):
+                tick(source)
+            self.assertEqual(source.state.return_value["cloud"]["failure_code"], "source_unavailable")
+            remote.return_value.records.assert_not_called()
+            remote.return_value.copy.assert_not_called()
 
     @patch("scheduled_cloud.stage_point")
     @patch("scheduled_cloud.snapshot", return_value="fixture-id")

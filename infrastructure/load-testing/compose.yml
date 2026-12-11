@@ -1,0 +1,98 @@
+# Use only through runner.py with its synthetic environment and unique project.
+services:
+  postgres-users:
+    ports: !reset []
+  postgres-products:
+    ports: !reset []
+  postgres-orders:
+    ports: !reset []
+  postgres-payments:
+    ports: !reset []
+  postgres-delivery:
+    ports: !reset []
+  postgres-notifications:
+    ports: !reset []
+  postgres-support:
+    ports: !reset []
+  redis:
+    ports: !reset []
+  rabbitmq:
+    ports: !reset []
+  mailpit:
+    ports: !reset []
+  user-service:
+    ports: !reset []
+  product-service:
+    ports: !reset []
+  cart-service:
+    ports: !reset []
+  order-service:
+    ports: !reset []
+  payment-service:
+    ports: !reset []
+  delivery-service:
+    ports: !reset []
+  notification-service:
+    ports: !reset []
+    environment:
+      EMAIL_PROVIDER: smtp
+      SMTP_HOST: mailpit
+      SMTP_PORT: "1025"
+      BREVO_ENABLED: "false"
+      BREVO_API_KEY: ""
+      RESEND_ENABLED: "false"
+      RESEND_API_KEY: ""
+      SMTP_STARTTLS: "false"
+      SMTP_USE_TLS: "false"
+
+  support-service:
+    ports: !reset []
+  locust:
+    build:
+      context: ./infrastructure/load-testing
+    image: jebicksonshop-load-locust:local
+    environment:
+      SHOP_LOAD_ISOLATED: "1"
+      SHOP_LOAD_PASSWORD: ${SHOP_LOAD_PASSWORD:?Use the load test runner}
+    volumes:
+      - ${SHOP_LOAD_STATE:?Use the load test runner}/fixture:/fixture
+      - ${SHOP_LOAD_STATE:?Use the load test runner}/reports:/reports
+    mem_limit: 512m
+    cpus: 1.5
+  locust-web:
+    extends:
+      service: locust
+    profiles: [load-ui]
+    ports: ["127.0.0.1:18089:8089"]
+    networks: [default, ui]
+    environment:
+      SHOP_LOAD_WEB: "1"
+    command: ["--web-port", "8089"]
+  load-prometheus:
+    image: prom/prometheus:latest
+    profiles: [load-monitoring]
+    ports: ["127.0.0.1:19091:9090"]
+    networks: [default, ui]
+    volumes:
+      - ./infrastructure/load-testing/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+    command: ["--config.file=/etc/prometheus/prometheus.yml", "--storage.tsdb.retention.time=6h"]
+    mem_limit: 256m
+  load-grafana:
+    image: grafana/grafana:latest
+    profiles: [load-monitoring]
+    depends_on: [load-prometheus]
+    networks: [default, ui]
+    ports: ["127.0.0.1:13091:3000"]
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: ${SHOP_LOAD_GRAFANA_PASSWORD:?Use the load test runner}
+      GF_AUTH_ANONYMOUS_ENABLED: "false"
+      GF_USERS_ALLOW_SIGN_UP: "false"
+    volumes:
+      - ./infrastructure/load-testing/grafana-datasource.yml:/etc/grafana/provisioning/datasources/load.yml:ro
+      - ./infrastructure/load-testing/grafana-dashboards.yml:/etc/grafana/provisioning/dashboards/load.yml:ro
+      - ./infrastructure/observability/dashboards/shop-load-testing.json:/var/lib/grafana/load-dashboards/load.json:ro
+    mem_limit: 256m
+networks:
+  default:
+    internal: true
+  ui: {}

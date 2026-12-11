@@ -1,0 +1,6 @@
+apiVersion: 1
+providers:
+  - name: Isolated load
+    type: file
+    options:
+      path: /var/lib/grafana/load-dashboards

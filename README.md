@@ -5,9 +5,17 @@
 
 A Next.js storefront for considered homewares and everyday essentials. FastAPI microservices own their domain data and exchange durable events through RabbitMQ.
 
+Start with the [system architecture](ARCHITECTURE.md), [developer guide](CONTRIBUTING.md), and [documentation setup](docs/getting-started.md). The MkDocs site includes the customer API reference and Postman collections. Administrative and internal API contracts are available through the separately protected developer reference.
+
 ## Local startup
 
 See [BACKUP.md](BACKUP.md) for encrypted local backups, the approval-controlled six-hour Google Drive schedule, and offline password storage. [DISASTER_RECOVERY.md](DISASTER_RECOVERY.md) covers isolated restores, application probes, and private file and queue recovery.
+
+See [LOAD_TESTING.md](LOAD_TESTING.md) for the isolated Locust lab, safety limits, and capacity reports.
+
+See [RESILIENCE.md](RESILIENCE.md) for service timeouts, circuit breakers, recovery checks, and the dead-letter runbook.
+
+See [CLOUD_DEPLOYMENT.md](CLOUD_DEPLOYMENT.md) for the zero-cost hosting assessment and isolated cloud or loopback templates.
 
 Use Node 22 and Python 3.12 for development. See [CICD.md](CICD.md) for
 the local checks, isolated CI stack, release and rollback procedures.

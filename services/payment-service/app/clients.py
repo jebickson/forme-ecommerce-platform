@@ -2,6 +2,7 @@ import logging
 from uuid import UUID
 
 import httpx
+from shop_resilience import ResilientClient
 from pydantic import ValidationError
 
 from app.config import settings
@@ -28,7 +29,8 @@ class OrderClient:
         service_token: str = settings.payment_service_token,
     ) -> None:
         self._service_token = service_token
-        self._client = httpx.AsyncClient(
+        self._client = ResilientClient(
+            dependency="order-service",
             base_url=base_url.rstrip("/"),
             timeout=httpx.Timeout(
                 connect=settings.request_connect_timeout,

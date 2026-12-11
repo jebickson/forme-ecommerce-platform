@@ -128,7 +128,22 @@ def config_files(source):
     return sorted({path for path in fixed if path.is_file() and not path.is_symlink()})
 
 
+def require_running_sources(source, kind):
+    required = set()
+    if kind in ("db", "full"):
+        required.update("postgres-" + name for name in DATABASES)
+    if kind in ("files", "full"):
+        required.update(("redis", "rabbitmq"))
+    running = source.compose_run("ps", "--status", "running", "--services",
+                                 operation="Check running backup services",
+                                 stdout=subprocess.PIPE, timeout=30).decode().split()
+    missing = sorted(required.difference(running))
+    if missing:
+        raise BackupError("Backup source services are stopped: " + ", ".join(missing))
+
+
 def capture_bundle(source, kind, marker):
+    require_running_sources(source, kind)
     writer = HashWriter(sys.stdout.buffer)
     manifest = {"version": 1, "kind": kind, "project": source.project, "captured": time.time(),
                 "coverage": [], "revisions": {}, "rabbit_node": None}

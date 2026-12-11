@@ -1,23 +1,26 @@
-FROM python:3.12-slim
+FROM python:3.12-slim-trixie
+RUN apt-get update && apt-get upgrade -y --with-new-pkgs --no-install-recommends && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /app
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1
 
-COPY requirements.txt .
-RUN python -m pip install --no-cache-dir "pip==26.3" && \
-    python -m pip install --no-cache-dir -r requirements.txt
+COPY requirements.txt requirements-observability.txt ./
+RUN --mount=type=cache,target=/root/.cache/pip \
+    python -m pip install "pip==26.3" && \
+    python -m pip install --no-compile -r requirements.txt -r requirements-observability.txt && \
+    python -m pip check && python -m pip uninstall --yes pip && \
+    rm -rf /usr/local/lib/python3.12/ensurepip/_bundled
 
-COPY requirements-observability.txt .
-RUN --mount=type=cache,target=/root/.cache/pip python -m pip install --timeout 45 -r requirements-observability.txt
-
+COPY --from=resilience shop_resilience.py ./shop_resilience.py
+COPY --from=api_docs shop_api_docs.py ./shop_api_docs.py
 COPY app ./app
+ENV UVICORN_TIMEOUT_GRACEFUL_SHUTDOWN=20
 COPY alembic ./alembic
 COPY alembic.ini .
 
-RUN adduser --disabled-password --gecos "" appuser && \
-    chown -R appuser:appuser /app
+RUN adduser --disabled-password --gecos "" appuser
 USER appuser
 
 EXPOSE 8007

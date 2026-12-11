@@ -1,0 +1,486 @@
+{
+  "admin_mfa": {
+    "columns": [
+      {
+        "name": "user_id",
+        "nullable": false,
+        "primary_key": true,
+        "references": [
+          "users.id"
+        ],
+        "type": "UUID"
+      },
+      {
+        "name": "encrypted_secret",
+        "nullable": false,
+        "primary_key": false,
+        "references": [],
+        "type": "VARCHAR(255)"
+      },
+      {
+        "name": "pending_expires_at",
+        "nullable": true,
+        "primary_key": false,
+        "references": [],
+        "type": "TIMESTAMP WITH TIME ZONE"
+      },
+      {
+        "name": "enabled",
+        "nullable": false,
+        "primary_key": false,
+        "references": [],
+        "type": "BOOLEAN"
+      },
+      {
+        "name": "last_totp_step",
+        "nullable": true,
+        "primary_key": false,
+        "references": [],
+        "type": "INTEGER"
+      },
+      {
+        "name": "recovery_digests",
+        "nullable": false,
+        "primary_key": false,
+        "references": [],
+        "type": "JSON"
+      }
+    ],
+    "constraints": [
+      {
+        "columns": [
+          "user_id"
+        ],
+        "name": null,
+        "on_delete": "CASCADE",
+        "type": "ForeignKeyConstraint"
+      },
+      {
+        "columns": [
+          "user_id"
+        ],
+        "name": null,
+        "type": "PrimaryKeyConstraint"
+      }
+    ],
+    "indexes": []
+  },
+  "auth_sessions": {
+    "columns": [
+      {
+        "name": "id",
+        "nullable": false,
+        "primary_key": true,
+        "references": [],
+        "type": "UUID"
+      },
+      {
+        "name": "user_id",
+        "nullable": false,
+        "primary_key": false,
+        "references": [
+          "users.id"
+        ],
+        "type": "UUID"
+      },
+      {
+        "name": "session_version",
+        "nullable": false,
+        "primary_key": false,
+        "references": [],
+        "type": "INTEGER"
+      },
+      {
+        "name": "refresh_digest",
+        "nullable": false,
+        "primary_key": false,
+        "references": [],
+        "type": "VARCHAR(64)"
+      },
+      {
+        "name": "created_at",
+        "nullable": false,
+        "primary_key": false,
+        "references": [],
+        "type": "TIMESTAMP WITH TIME ZONE"
+      },
+      {
+        "name": "last_used_at",
+        "nullable": false,
+        "primary_key": false,
+        "references": [],
+        "type": "TIMESTAMP WITH TIME ZONE"
+      },
+      {
+        "name": "expires_at",
+        "nullable": false,
+        "primary_key": false,
+        "references": [],
+        "type": "TIMESTAMP WITH TIME ZONE"
+      },
+      {
+        "name": "revoked_at",
+        "nullable": true,
+        "primary_key": false,
+        "references": [],
+        "type": "TIMESTAMP WITH TIME ZONE"
+      },
+      {
+        "name": "mfa_verified",
+        "nullable": false,
+        "primary_key": false,
+        "references": [],
+        "type": "BOOLEAN"
+      }
+    ],
+    "constraints": [
+      {
+        "columns": [
+          "user_id"
+        ],
+        "name": null,
+        "on_delete": "CASCADE",
+        "type": "ForeignKeyConstraint"
+      },
+      {
+        "columns": [
+          "id"
+        ],
+        "name": null,
+        "type": "PrimaryKeyConstraint"
+      },
+      {
+        "columns": [
+          "refresh_digest"
+        ],
+        "name": null,
+        "type": "UniqueConstraint"
+      }
+    ],
+    "indexes": [
+      "CREATE INDEX ix_auth_sessions_user_expires_at ON auth_sessions (user_id, expires_at)"
+    ]
+  },
+  "password_resets": {
+    "columns": [
+      {
+        "name": "id",
+        "nullable": false,
+        "primary_key": true,
+        "references": [],
+        "type": "UUID"
+      },
+      {
+        "name": "user_id",
+        "nullable": false,
+        "primary_key": false,
+        "references": [
+          "users.id"
+        ],
+        "type": "UUID"
+      },
+      {
+        "name": "token_digest",
+        "nullable": false,
+        "primary_key": false,
+        "references": [],
+        "type": "VARCHAR(64)"
+      },
+      {
+        "name": "expires_at",
+        "nullable": false,
+        "primary_key": false,
+        "references": [],
+        "type": "TIMESTAMP WITH TIME ZONE"
+      },
+      {
+        "name": "invalidated_at",
+        "nullable": true,
+        "primary_key": false,
+        "references": [],
+        "type": "TIMESTAMP WITH TIME ZONE"
+      }
+    ],
+    "constraints": [
+      {
+        "columns": [
+          "user_id"
+        ],
+        "name": null,
+        "on_delete": "CASCADE",
+        "type": "ForeignKeyConstraint"
+      },
+      {
+        "columns": [
+          "id"
+        ],
+        "name": null,
+        "type": "PrimaryKeyConstraint"
+      },
+      {
+        "columns": [
+          "token_digest"
+        ],
+        "name": null,
+        "type": "UniqueConstraint"
+      }
+    ],
+    "indexes": [
+      "CREATE INDEX ix_password_resets_user_id ON password_resets (user_id)"
+    ]
+  },
+  "security_events": {
+    "columns": [
+      {
+        "name": "id",
+        "nullable": false,
+        "primary_key": true,
+        "references": [],
+        "type": "UUID"
+      },
+      {
+        "name": "user_id",
+        "nullable": true,
+        "primary_key": false,
+        "references": [],
+        "type": "UUID"
+      },
+      {
+        "name": "kind",
+        "nullable": false,
+        "primary_key": false,
+        "references": [],
+        "type": "VARCHAR(40)"
+      },
+      {
+        "name": "created_at",
+        "nullable": false,
+        "primary_key": false,
+        "references": [],
+        "type": "TIMESTAMP WITH TIME ZONE"
+      }
+    ],
+    "constraints": [
+      {
+        "columns": [
+          "id"
+        ],
+        "name": null,
+        "type": "PrimaryKeyConstraint"
+      }
+    ],
+    "indexes": [
+      "CREATE INDEX ix_security_events_created_at ON security_events (created_at)"
+    ]
+  },
+  "user_outbox_events": {
+    "columns": [
+      {
+        "name": "id",
+        "nullable": false,
+        "primary_key": true,
+        "references": [],
+        "type": "UUID"
+      },
+      {
+        "name": "event_key",
+        "nullable": false,
+        "primary_key": false,
+        "references": [],
+        "type": "VARCHAR(128)"
+      },
+      {
+        "name": "event_type",
+        "nullable": false,
+        "primary_key": false,
+        "references": [],
+        "type": "VARCHAR(80)"
+      },
+      {
+        "name": "payload",
+        "nullable": false,
+        "primary_key": false,
+        "references": [],
+        "type": "JSON"
+      },
+      {
+        "name": "attempts",
+        "nullable": false,
+        "primary_key": false,
+        "references": [],
+        "type": "INTEGER"
+      },
+      {
+        "name": "last_error",
+        "nullable": true,
+        "primary_key": false,
+        "references": [],
+        "type": "VARCHAR(500)"
+      },
+      {
+        "name": "published_at",
+        "nullable": true,
+        "primary_key": false,
+        "references": [],
+        "type": "TIMESTAMP WITH TIME ZONE"
+      },
+      {
+        "name": "created_at",
+        "nullable": false,
+        "primary_key": false,
+        "references": [],
+        "type": "TIMESTAMP WITH TIME ZONE"
+      }
+    ],
+    "constraints": [
+      {
+        "columns": [
+          "id"
+        ],
+        "name": null,
+        "type": "PrimaryKeyConstraint"
+      },
+      {
+        "columns": [
+          "event_key"
+        ],
+        "name": null,
+        "type": "UniqueConstraint"
+      }
+    ],
+    "indexes": []
+  },
+  "users": {
+    "columns": [
+      {
+        "name": "id",
+        "nullable": false,
+        "primary_key": true,
+        "references": [],
+        "type": "UUID"
+      },
+      {
+        "name": "email",
+        "nullable": false,
+        "primary_key": false,
+        "references": [],
+        "type": "VARCHAR(255)"
+      },
+      {
+        "name": "session_version",
+        "nullable": false,
+        "primary_key": false,
+        "references": [],
+        "type": "INTEGER"
+      },
+      {
+        "name": "hashed_password",
+        "nullable": false,
+        "primary_key": false,
+        "references": [],
+        "type": "VARCHAR(255)"
+      },
+      {
+        "name": "first_name",
+        "nullable": false,
+        "primary_key": false,
+        "references": [],
+        "type": "VARCHAR(100)"
+      },
+      {
+        "name": "last_name",
+        "nullable": false,
+        "primary_key": false,
+        "references": [],
+        "type": "VARCHAR(100)"
+      },
+      {
+        "name": "is_active",
+        "nullable": false,
+        "primary_key": false,
+        "references": [],
+        "type": "BOOLEAN"
+      },
+      {
+        "name": "is_verified",
+        "nullable": false,
+        "primary_key": false,
+        "references": [],
+        "type": "BOOLEAN"
+      },
+      {
+        "name": "created_at",
+        "nullable": false,
+        "primary_key": false,
+        "references": [],
+        "type": "TIMESTAMP WITH TIME ZONE"
+      },
+      {
+        "name": "updated_at",
+        "nullable": false,
+        "primary_key": false,
+        "references": [],
+        "type": "TIMESTAMP WITH TIME ZONE"
+      }
+    ],
+    "constraints": [
+      {
+        "columns": [
+          "id"
+        ],
+        "name": null,
+        "type": "PrimaryKeyConstraint"
+      }
+    ],
+    "indexes": [
+      "CREATE INDEX ix_users_created_at ON users (created_at)",
+      "CREATE UNIQUE INDEX ix_users_email ON users (email)"
+    ]
+  },
+  "wishlist_items": {
+    "columns": [
+      {
+        "name": "user_id",
+        "nullable": false,
+        "primary_key": true,
+        "references": [
+          "users.id"
+        ],
+        "type": "UUID"
+      },
+      {
+        "name": "product_id",
+        "nullable": false,
+        "primary_key": true,
+        "references": [],
+        "type": "UUID"
+      },
+      {
+        "name": "created_at",
+        "nullable": false,
+        "primary_key": false,
+        "references": [],
+        "type": "TIMESTAMP WITH TIME ZONE"
+      }
+    ],
+    "constraints": [
+      {
+        "columns": [
+          "user_id"
+        ],
+        "name": null,
+        "on_delete": "CASCADE",
+        "type": "ForeignKeyConstraint"
+      },
+      {
+        "columns": [
+          "user_id",
+          "product_id"
+        ],
+        "name": null,
+        "type": "PrimaryKeyConstraint"
+      }
+    ],
+    "indexes": []
+  }
+}

@@ -1,4 +1,5 @@
 import httpx
+from shop_resilience import ResilientClient
 from pydantic import ValidationError
 
 from app.schemas import ProductSnapshot
@@ -19,7 +20,8 @@ class ProductClient:
         connect_timeout: float,
         read_timeout: float,
     ) -> None:
-        self._client = httpx.AsyncClient(
+        self._client = ResilientClient(
+            dependency="product-service",
             base_url=base_url.rstrip("/"),
             timeout=httpx.Timeout(
                 connect=connect_timeout,

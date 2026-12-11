@@ -108,6 +108,7 @@ class Order(Base):
     )
     order_number: Mapped[str] = mapped_column(String(32), nullable=False)
     idempotency_key: Mapped[str] = mapped_column(String(128), nullable=False)
+    checkout_cart_version: Mapped[uuid.UUID | None] = mapped_column(Uuid, nullable=True)
     status: Mapped[str] = mapped_column(String(32), nullable=False)
     currency: Mapped[str] = mapped_column(String(3), nullable=False, default="INR")
     subtotal: Mapped[Decimal] = mapped_column(Numeric(12, 2), nullable=False)

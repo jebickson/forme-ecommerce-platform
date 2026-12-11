@@ -3,6 +3,7 @@ import json
 import logging
 from datetime import UTC, datetime
 import aio_pika
+from shop_resilience import backoff
 from sqlalchemy import select
 from app.config import rabbitmq_url, settings
 from app.database import SessionLocal
@@ -13,6 +14,7 @@ logger = logging.getLogger(__name__)
 class SupportOutboxPublisher:
     def __init__(self): self.connection = None; self.channel = None
     async def run(self):
+        failures = 0
         while True:
             rows = []
             try:
@@ -26,11 +28,14 @@ class SupportOutboxPublisher:
                         await self.exchange.publish(event_message(row), routing_key=row.event_type, mandatory=True, timeout=5)
                         row.published_at = datetime.now(UTC)
                     await session.commit()
+                failures = 0
                 await asyncio.sleep(1 if rows else 3)
             except asyncio.CancelledError: raise
             except Exception as exc:
                 logger.warning("Support event publishing will retry (%s).", type(exc).__name__)
-                await self.close(); await asyncio.sleep(3)
+                await self.close()
+                await asyncio.sleep(backoff(failures, base=3, limit=30))
+                failures += 1
     async def close(self):
         connection, self.connection, self.channel = self.connection, None, None
         if connection and not connection.is_closed: await connection.close()

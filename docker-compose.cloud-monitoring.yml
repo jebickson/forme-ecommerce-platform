@@ -1,0 +1,28 @@
+# Optional cloud-only subset. Apply after the cloud configuration.
+services:
+  prometheus:
+    profiles: [cloud-monitoring]
+    image: prom/prometheus:latest
+    mem_limit: 256m
+    command: ["--config.file=/etc/prometheus/prometheus.yml", "--storage.tsdb.retention.time=3d", "--storage.tsdb.retention.size=256MB"]
+    volumes:
+      - ./infrastructure/cloud/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - cloud_prometheus_data:/prometheus
+  grafana:
+    profiles: [cloud-monitoring]
+    image: grafana/grafana:latest
+    mem_limit: 320m
+    ports: ["127.0.0.1:13101:3000"]
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: "${SHOP_GRAFANA_ADMIN_PASSWORD:?Set a separate monitoring password}"
+      GF_AUTH_ANONYMOUS_ENABLED: "false"
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+    volumes:
+      - ./infrastructure/performance/grafana-datasource.yml:/etc/grafana/provisioning/datasources/jebicksonshop.yml:ro
+      - ./infrastructure/performance/grafana-dashboards.yml:/etc/grafana/provisioning/dashboards/jebicksonshop.yml:ro
+      - ./infrastructure/performance/dashboard.json:/var/lib/grafana/provisioned-dashboards/performance.json:ro
+      - cloud_grafana_data:/var/lib/grafana
+volumes:
+  cloud_prometheus_data:
+  cloud_grafana_data:

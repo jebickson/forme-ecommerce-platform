@@ -1,4 +1,7 @@
-FROM python:3.12-slim AS dependencies
+FROM python:3.12-slim-trixie AS base
+RUN apt-get update && apt-get upgrade -y --with-new-pkgs --no-install-recommends && rm -rf /var/lib/apt/lists/*
+
+FROM base AS dependencies
 
 # Set working directory
 WORKDIR /app
@@ -18,24 +21,27 @@ COPY pyproject.toml poetry.lock ./
 # Install dependencies only (no dev dependencies in production)
 RUN python -m pip install --no-cache-dir "pip==26.3" && \
     poetry config virtualenvs.create false && \
-    poetry install --only main --no-interaction --no-ansi
+    poetry install --only main --no-interaction --no-ansi && \
+    python -m pip check && python -m pip uninstall --yes pip
 
-FROM python:3.12-slim
+FROM base
 WORKDIR /app
 
 # Copy runtime packages and entry points. Poetry and curl remain in the build stage.
-RUN python -m pip uninstall --yes pip
+RUN python -m pip uninstall --yes pip && rm -rf /usr/local/lib/python3.12/ensurepip/_bundled
 COPY --from=dependencies /usr/local/lib/python3.12/site-packages/ /usr/local/lib/python3.12/site-packages/
-COPY --from=dependencies /usr/local/bin/alembic /usr/local/bin/uvicorn /usr/local/bin/pip /usr/local/bin/pip3 /usr/local/bin/pip3.12 /usr/local/bin/
+COPY --from=dependencies /usr/local/bin/alembic /usr/local/bin/uvicorn /usr/local/bin/
 
 # Copy application code
+COPY --from=resilience shop_resilience.py ./shop_resilience.py
+COPY --from=api_docs shop_api_docs.py ./shop_api_docs.py
 COPY app ./app
+ENV UVICORN_TIMEOUT_GRACEFUL_SHUTDOWN=20
 COPY alembic ./alembic
 COPY alembic.ini .
 
 # Create non-root user for security
-RUN adduser --disabled-password --gecos "" appuser && \
-    chown -R appuser:appuser /app
+RUN adduser --disabled-password --gecos "" appuser
 USER appuser
 
 # Expose port

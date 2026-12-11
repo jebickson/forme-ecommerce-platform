@@ -46,7 +46,8 @@ rabbitmqctl -q set_permissions -p / shop_payment '^forme\.(events|payment\.event
 rabbitmqctl -q set_topic_permissions -p / shop_payment forme.events '^(payment|refund)\.' "$deny" >/dev/null
 
 account shop_delivery "$BROKER_DELIVERY_PASSWORD"
-rabbitmqctl -q set_permissions -p / shop_delivery '^forme\.(events|payment\.events|payment\.completed\.v1)$' '^forme\.(events|payment\.completed\.v1)$' '^forme\.payment\.(events|completed\.v1)$' >/dev/null
+delivery_recovery='delivery\.payment\.(recovery|retry|dead-letter)\.v1'
+rabbitmqctl -q set_permissions -p / shop_delivery "^forme\.(events|payment\.events|payment\.completed\.v1|$delivery_recovery)$" "^forme\.(events|payment\.completed\.v1|$delivery_recovery)$" "^forme\.(payment\.(events|completed\.v1)|$delivery_recovery)$" >/dev/null
 rabbitmqctl -q set_topic_permissions -p / shop_delivery forme.events '^shipment\.' "$deny" >/dev/null
 
 account shop_notification "$BROKER_NOTIFICATION_PASSWORD"

@@ -8,10 +8,16 @@ import { apiFetch } from "@/lib/api";
 import { useIsClient } from "@/lib/use-is-client";
 
 type Health = {
-  services: { name: string; status: "healthy" | "unavailable"; http_status: number; uptime_seconds: number | null; p95_ms: number | null }[];
+  services: { name: string; status: "healthy" | "unavailable"; http_status: number | null; uptime_seconds: number | null; p95_ms: number | null;
+    last_success_seconds: number | null; restarts: number | null; failures_15m: number | null; retries_15m: number | null }[];
   infrastructure: { name: string; status: "healthy" | "unavailable" | "unknown" }[];
   incidents: { name: string; status: "firing" | "resolved"; target: string | null; started_at: string; ended_at: string | null }[] | null;
+  circuits: { service: string; dependency: string; state: "closed" | "open" | "half_open" }[] | null;
+  dead_letters: { queue: string; count: number }[] | null;
 };
+
+const circuitText = { closed: "Closed", open: "Open", half_open: "Half-open · recovery probe" };
+const count = (value: number | null) => value === null ? "Unavailable" : Math.round(value).toLocaleString();
 
 function uptime(seconds: number) {
   if (seconds < 60) return `${Math.floor(seconds)}s`;
@@ -60,8 +66,19 @@ export default function AdminHealthPage() {
                 <div>
                   <p className="font-medium">{service.name}</p>
                   <p className="mt-1 text-xs text-muted-foreground">
-                    HTTP {service.http_status}
+                    {service.http_status === null ? "No response" : `HTTP ${service.http_status}`}
                   </p>
+                  <p className="mt-1 text-xs text-muted-foreground">
+                    Last successful check {service.last_success_seconds === null ? "unavailable" : new Date(service.last_success_seconds * 1000).toLocaleString()}
+                  </p>
+                  <dl className="mt-2 grid grid-cols-3 gap-2 text-xs">
+                    {([["Restarts", service.restarts], ["5xx · 15m", service.failures_15m], ["Retries · 15m", service.retries_15m]] as const).map(([name, value]) => (
+                      <div key={name}>
+                        <dt className="text-muted-foreground">{name}</dt>
+                        <dd>{count(value)}</dd>
+                      </div>
+                    ))}
+                  </dl>
                   <p className="mt-1 text-xs text-muted-foreground">
                     Uptime {service.uptime_seconds === null ? "unavailable" : uptime(service.uptime_seconds)}
                     {" · "}
@@ -88,6 +105,32 @@ export default function AdminHealthPage() {
               </div>
             ))}
           </div>
+        </section>
+        <section className="mt-8" aria-labelledby="circuits-heading">
+          <h2 id="circuits-heading" className="font-heading text-xl">Downstream circuits</h2>
+          {health.data.circuits?.length ? (
+            <ul className="mt-3 grid gap-2 sm:grid-cols-2">
+              {health.data.circuits.map(({ service, dependency, state }) => (
+                <li key={`${service}-${dependency}-${state}`} className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border bg-background p-3 text-sm">
+                  <span>{service} → {dependency}</span>
+                  <span className={state === "open" ? "text-destructive" : "text-muted-foreground"}>{circuitText[state]}</span>
+                </li>
+              ))}
+            </ul>
+          ) : <p className="mt-2 text-sm text-muted-foreground">No circuit samples are available.</p>}
+        </section>
+        <section className="mt-8" aria-labelledby="dead-letters-heading">
+          <h2 id="dead-letters-heading" className="font-heading text-xl">Dead-letter queues</h2>
+          {health.data.dead_letters?.length ? (
+            <dl className="mt-3 grid gap-2 sm:grid-cols-2">
+              {health.data.dead_letters.map(({ queue, count: depth }) => (
+                <div key={queue} className="rounded-xl border border-border bg-background p-3 text-sm">
+                  <dt className="break-all text-muted-foreground">{queue}</dt>
+                  <dd>{count(depth)} ready</dd>
+                </div>
+              ))}
+            </dl>
+          ) : <p className="mt-2 text-sm text-muted-foreground">No dead-letter queue samples are available.</p>}
         </section>
         <section className="mt-8" aria-labelledby="incidents-heading">
           <h2 id="incidents-heading" className="font-heading text-xl">Recent incidents</h2>

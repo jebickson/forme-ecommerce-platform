@@ -4,6 +4,7 @@ import logging
 from datetime import UTC, datetime
 
 import aio_pika
+from shop_resilience import backoff
 from aio_pika.abc import AbstractRobustConnection
 from sqlalchemy import select
 
@@ -19,15 +20,19 @@ class PaymentOutboxPublisher:
         self._connection: AbstractRobustConnection | None = None
 
     async def run(self) -> None:
+        failures = 0
         while True:
             try:
-                published = await self.publish_pending()
+                async with asyncio.timeout(25):
+                    published = await self.publish_pending()
+                failures = 0
                 delay = 0.1 if published else settings.outbox_publish_interval_seconds
             except asyncio.CancelledError:
                 raise
             except Exception:
                 logger.warning("Payment outbox publishing failed; it will retry.")
-                delay = settings.outbox_publish_interval_seconds
+                delay = backoff(failures, base=settings.outbox_publish_interval_seconds, limit=60)
+                failures += 1
             await asyncio.sleep(delay)
 
     async def publish_pending(self) -> int:
@@ -38,7 +43,7 @@ class PaymentOutboxPublisher:
                 timeout=5,
             )
             self._connection = connection
-        channel = await connection.channel(publisher_confirms=True)
+        channel = await connection.channel(publisher_confirms=True, on_return_raises=True)
         payment_exchange = await channel.declare_exchange(
             settings.payment_event_exchange,
             aio_pika.ExchangeType.DIRECT,
@@ -82,11 +87,13 @@ class PaymentOutboxPublisher:
                                     message,
                                     routing_key=event.event_type,
                                     mandatory=True,
+                                    timeout=5,
                                 )
                             await domain_exchange.publish(
                                 message,
                                 routing_key=event.event_type,
                                 mandatory=True,
+                                timeout=5,
                             )
                         except Exception as error:
                             event.last_error = type(error).__name__

@@ -28,6 +28,9 @@ compose=(docker compose --env-file "$state" -p "$project" -f docker-compose.yml 
 cleanup() {
   cd "$repo"
   if [[ -n "${frontend_pid:-}" ]]; then kill "$frontend_pid" 2>/dev/null || true; fi
+  if [[ ${SHOP_CI_CONTAINER_FRONTEND:-} == 1 ]]; then
+    docker stop "$project-frontend" >/dev/null 2>&1 || true
+  fi
   docker stop "$project-caddy" >/dev/null 2>&1 || true
   "${compose[@]}" stop -t 5 >/dev/null 2>&1 || true
 }
@@ -45,10 +48,20 @@ SHOP_GRAFANA_ADMIN_PASSWORD="$(node -p 'require("crypto").randomBytes(24).toStri
 node frontend/tests/setup-security-auth.mjs --register
 export ADMIN_USER_IDS="$(sed -n 's/^ADMIN_USER_IDS=//p' "$state")"
 "${compose[@]}" up -d --wait --wait-timeout 300 --no-build
+revision_report="${RUNNER_TEMP:-$scratch}/shop-migration-summary.txt"
+: > "$revision_report"
+revision_status=0
 for service in user product order payment delivery notification support; do
   echo "Validate $service database revision"
-  "${compose[@]}" exec -T "$service-service" alembic current --check-heads
+  if "${compose[@]}" exec -T "$service-service" alembic current --check-heads >"$scratch/$service-migration.log" 2>&1; then
+    printf '%s at migration head\n' "$service" >> "$revision_report"
+  else
+    printf '%s migration verification failed\n' "$service" >> "$revision_report"
+    revision_status=1
+  fi
 done
+cat "$revision_report"
+if [[ "$revision_status" != 0 ]]; then exit "$revision_status"; fi
 if [[ ${SHOP_REHEARSE_BACKUP:-} == yes ]]; then
   bash infrastructure/ci/rehearse-backup.sh "$project" "$state" "$scratch"
 fi
@@ -63,9 +76,20 @@ for mapping in USER:18201 PRODUCT:18202 CART:18203 ORDER:18204 PAYMENT:18205 DEL
   export "${mapping%:*}_SERVICE_URL=http://127.0.0.1:${mapping#*:}"
 done
 cd frontend
-npm run build
-node node_modules/next/dist/bin/next start --hostname 127.0.0.1 --port 13228 >"$scratch/frontend.log" 2>&1 &
-frontend_pid=$!
+if [[ ${SHOP_CI_CONTAINER_FRONTEND:-} == 1 ]]; then
+  service_env=()
+  for service in USER PRODUCT CART ORDER PAYMENT DELIVERY NOTIFICATION SUPPORT; do
+    service_env+=(-e "${service}_SERVICE_URL")
+  done
+  docker run -d --rm --network host --name "$project-frontend" --cap-drop ALL \
+    --security-opt no-new-privileges -e HOSTNAME=127.0.0.1 -e PORT=13228 \
+    -e APP_ORIGIN -e STRICT_CSP -e ADMIN_USER_IDS -e NEXT_PUBLIC_SUPPORT_WS_URL \
+    "${service_env[@]}" shop-ci/frontend:local >/dev/null
+else
+  npm run build
+  node node_modules/next/dist/bin/next start --hostname 127.0.0.1 --port 13228 >"$scratch/frontend.log" 2>&1 &
+  frontend_pid=$!
+fi
 for ((attempt=0; attempt<45; attempt++)); do
   if curl --silent --fail --insecure --noproxy '*' https://localhost:13443/login >/dev/null; then break; fi
   sleep 2
@@ -82,6 +106,16 @@ PLAYWRIGHT_JSON_OUTPUT_FILE="$scratch/storefront.json" npx --no-install playwrig
   password-recovery.spec.ts reviews.spec.ts wishlist.spec.ts || status=1
 PLAYWRIGHT_JSON_OUTPUT_FILE="$scratch/authenticated.json" npx --no-install playwright test \
   --config playwright.security.config.ts --reporter=json --workers=1 || status=1
-node ../infrastructure/ci/browser-summary.mjs "$scratch" | tee "$report"
+extra_suites=()
+if [[ ${SHOP_CI_CONTAINER_FRONTEND:-} == 1 ]]; then
+  export SUPPORT_E2E_URL="$APP_ORIGIN" SUPPORT_E2E_SAFE_MAIL=1 SUPPORT_E2E_MAILPIT_URL=http://127.0.0.1:18225
+  export SUPPORT_E2E_CUSTOMER_STATE=playwright/.auth/security-ci/customer.json
+  export SUPPORT_E2E_ADMIN_STATE=playwright/.auth/security-ci/admin.json
+  export SUPPORT_E2E_OTHER_CUSTOMER_STATE=playwright/.auth/security-ci/other-customer.json
+  PLAYWRIGHT_JSON_OUTPUT_FILE="$scratch/support.json" npx --no-install playwright test \
+    --config playwright.support.config.ts --reporter=json --workers=1 || status=1
+  extra_suites+=(support)
+fi
+node ../infrastructure/ci/browser-summary.mjs "$scratch" "${extra_suites[@]}" | tee "$report"
 if [[ -n "${GITHUB_STEP_SUMMARY:-}" ]]; then cat "$report" >>"$GITHUB_STEP_SUMMARY"; fi
 exit "$status"

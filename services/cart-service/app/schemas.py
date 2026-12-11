@@ -87,6 +87,11 @@ class CartResponse(BaseModel):
     subtotal: Decimal
     item_count: int
     currency: Literal["INR"] = "INR"
+    checkout_version: UUID | None = None
+
+
+class CheckoutClearRequest(InputModel):
+    version: UUID
 
 
 class HealthResponse(BaseModel):

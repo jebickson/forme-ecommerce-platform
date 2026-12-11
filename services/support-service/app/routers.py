@@ -6,6 +6,7 @@ from pathlib import Path
 from typing import Annotated
 from uuid import UUID
 import httpx
+from shop_resilience import ResilientClient
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Request, UploadFile, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse
 from redis.asyncio import Redis
@@ -54,7 +55,7 @@ async def ticket_view(session: AsyncSession, row: Ticket, viewer_id: UUID, is_ag
 
 async def verify_owned_order(order_id: UUID, token: str, customer_id: UUID):
     try:
-        async with httpx.AsyncClient(timeout=5) as client:
+        async with ResilientClient(dependency="order-service", timeout=5) as client:
             response = await client.get(f"{settings.order_service_url.rstrip('/')}/orders/{order_id}", headers={"Authorization": f"Bearer {token}"})
     except httpx.HTTPError as exc: raise HTTPException(503, "Order verification is temporarily unavailable.") from exc
     if response.status_code == 404: raise HTTPException(404, "Order not found.")

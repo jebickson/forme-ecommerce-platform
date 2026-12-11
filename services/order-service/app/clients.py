@@ -2,6 +2,7 @@ import logging
 from uuid import UUID
 
 import httpx
+from shop_resilience import ResilientClient
 from pydantic import ValidationError
 
 from app.schemas import (
@@ -45,7 +46,8 @@ class CartClient:
         connect_timeout: float,
         read_timeout: float,
     ) -> None:
-        self._client = httpx.AsyncClient(
+        self._client = ResilientClient(
+            dependency="cart-service",
             base_url=base_url.rstrip("/"),
             timeout=httpx.Timeout(
                 connect=connect_timeout,
@@ -67,12 +69,19 @@ class CartClient:
         except (ValueError, ValidationError) as error:
             raise DownstreamError("The Cart Service returned an invalid response.") from error
 
-    async def clear_cart(self, access_token: str) -> None:
-        await self._request(
-            "DELETE",
-            "/cart",
-            headers={"Authorization": f"Bearer {access_token}"},
-        )
+    async def clear_cart(self, access_token: str, version: UUID) -> bool:
+        try:
+            await self._request(
+                "POST",
+                "/cart/checkout-clear",
+                json={"version": str(version)},
+                headers={"Authorization": f"Bearer {access_token}"},
+            )
+        except DownstreamError as error:
+            if error.status_code == 409:
+                return False
+            raise
+        return True
 
     async def _request(
         self,
@@ -108,7 +117,8 @@ class ProductClient:
         read_timeout: float,
     ) -> None:
         self._service_token = service_token
-        self._client = httpx.AsyncClient(
+        self._client = ResilientClient(
+            dependency="product-service",
             base_url=base_url.rstrip("/"),
             timeout=httpx.Timeout(
                 connect=connect_timeout,

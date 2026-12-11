@@ -6,6 +6,12 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from redis.asyncio import Redis
+from redis.exceptions import RedisError
+from sqlalchemy import text
+from sqlalchemy.exc import SQLAlchemyError
+
+from shop_api_docs import install_documentation
+from shop_resilience import liveness
 
 from app.config import settings
 from app.database import engine
@@ -38,8 +44,7 @@ app = FastAPI(
     description="Handles user authentication and profile management",
     version="0.1.0",
     lifespan=lifespan,
-    docs_url="/docs",
-    redoc_url="/redoc",
+    docs_url=None, redoc_url=None, openapi_url=None,
 )
 
 app.add_middleware(RequestBodyLimit, maximum=32 * 1024)
@@ -69,6 +74,17 @@ async def validation_error(_request: Request, error: RequestValidationError) -> 
     ]}, status_code=422, headers={"Cache-Control": "no-store"})
 
 
+app.add_api_route("/livez", liveness, methods=["GET"], include_in_schema=False)
+install_documentation(app)
+
+
 @app.get("/health", tags=["Health"])
-async def health_check() -> dict:
+async def health_check(request: Request):
+    try:
+        async with asyncio.timeout(2):
+            async with engine.connect() as connection:
+                await connection.execute(text("SELECT 1"))
+            await request.app.state.redis.ping()
+    except (TimeoutError, SQLAlchemyError, RedisError, OSError):
+        return JSONResponse({"status": "unavailable", "service": settings.app_name}, status_code=503)
     return {"status": "ok", "service": settings.app_name}

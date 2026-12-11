@@ -7,6 +7,7 @@ from typing import Any
 from uuid import UUID
 
 import httpx
+from shop_resilience import ResilientClient
 import numpy as np
 from fastapi import HTTPException
 from redis.asyncio import Redis
@@ -156,7 +157,7 @@ class RecommendationService:
             headers["Authorization"] = f"Bearer {token}"
             headers.pop("X-Service-Token", None)
         try:
-            async with httpx.AsyncClient(timeout=httpx.Timeout(2.5, connect=1)) as client:
+            async with ResilientClient(dependency="order-service", timeout=httpx.Timeout(2.5, connect=1)) as client:
                 response = await client.get(url, headers=headers)
             if response.status_code >= 400:
                 return {}
@@ -175,7 +176,7 @@ class RecommendationService:
     async def _wishlist_ids(self, token: str) -> list[UUID]:
         value: Any = None
         try:
-            async with httpx.AsyncClient(timeout=httpx.Timeout(2.5, connect=1)) as client:
+            async with ResilientClient(dependency="user-service", timeout=httpx.Timeout(2.5, connect=1)) as client:
                 response = await client.get(f"{settings.user_service_url.rstrip('/')}/wishlist", headers={"Authorization": f"Bearer {token}"})
             if response.status_code == 200:
                 value = response.json()
@@ -404,7 +405,7 @@ class RecommendationService:
         partial = False
         if pair_data:
             try:
-                async with httpx.AsyncClient(timeout=httpx.Timeout(3, connect=1)) as client:
+                async with ResilientClient(dependency="order-service", timeout=httpx.Timeout(3, connect=1)) as client:
                     response = await client.post(f"{settings.order_service_url.rstrip('/')}/internal/recommendations/conversions", headers={"X-Service-Token": settings.product_to_order_token or settings.internal_service_token}, json={"pairs": pair_data})
                 if response.status_code == 200:
                     conversions = int(response.json().get("conversions", 0))

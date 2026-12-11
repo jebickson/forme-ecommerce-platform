@@ -1,0 +1,575 @@
+{
+  "support_attachments": {
+    "columns": [
+      {
+        "name": "id",
+        "nullable": false,
+        "primary_key": true,
+        "references": [],
+        "type": "UUID"
+      },
+      {
+        "name": "message_id",
+        "nullable": false,
+        "primary_key": false,
+        "references": [
+          "support_messages.id"
+        ],
+        "type": "UUID"
+      },
+      {
+        "name": "storage_name",
+        "nullable": false,
+        "primary_key": false,
+        "references": [],
+        "type": "VARCHAR(80)"
+      },
+      {
+        "name": "filename",
+        "nullable": false,
+        "primary_key": false,
+        "references": [],
+        "type": "VARCHAR(180)"
+      },
+      {
+        "name": "content_type",
+        "nullable": false,
+        "primary_key": false,
+        "references": [],
+        "type": "VARCHAR(100)"
+      },
+      {
+        "name": "size",
+        "nullable": false,
+        "primary_key": false,
+        "references": [],
+        "type": "INTEGER"
+      }
+    ],
+    "constraints": [
+      {
+        "columns": [
+          "message_id"
+        ],
+        "name": null,
+        "on_delete": "CASCADE",
+        "type": "ForeignKeyConstraint"
+      },
+      {
+        "columns": [
+          "id"
+        ],
+        "name": null,
+        "type": "PrimaryKeyConstraint"
+      },
+      {
+        "columns": [
+          "storage_name"
+        ],
+        "name": null,
+        "type": "UniqueConstraint"
+      }
+    ],
+    "indexes": [
+      "CREATE INDEX ix_support_attachments_message_id ON support_attachments (message_id)"
+    ]
+  },
+  "support_audit_logs": {
+    "columns": [
+      {
+        "name": "id",
+        "nullable": false,
+        "primary_key": true,
+        "references": [],
+        "type": "UUID"
+      },
+      {
+        "name": "ticket_id",
+        "nullable": false,
+        "primary_key": false,
+        "references": [
+          "support_tickets.id"
+        ],
+        "type": "UUID"
+      },
+      {
+        "name": "actor_id",
+        "nullable": false,
+        "primary_key": false,
+        "references": [],
+        "type": "UUID"
+      },
+      {
+        "name": "action",
+        "nullable": false,
+        "primary_key": false,
+        "references": [],
+        "type": "VARCHAR(32)"
+      },
+      {
+        "name": "details",
+        "nullable": false,
+        "primary_key": false,
+        "references": [],
+        "type": "JSON"
+      },
+      {
+        "name": "created_at",
+        "nullable": false,
+        "primary_key": false,
+        "references": [],
+        "type": "TIMESTAMP WITH TIME ZONE"
+      }
+    ],
+    "constraints": [
+      {
+        "columns": [
+          "ticket_id"
+        ],
+        "name": null,
+        "on_delete": "CASCADE",
+        "type": "ForeignKeyConstraint"
+      },
+      {
+        "columns": [
+          "id"
+        ],
+        "name": null,
+        "type": "PrimaryKeyConstraint"
+      }
+    ],
+    "indexes": [
+      "CREATE INDEX ix_support_audit_ticket_created ON support_audit_logs (ticket_id, created_at)"
+    ]
+  },
+  "support_messages": {
+    "columns": [
+      {
+        "name": "id",
+        "nullable": false,
+        "primary_key": true,
+        "references": [],
+        "type": "UUID"
+      },
+      {
+        "name": "ticket_id",
+        "nullable": false,
+        "primary_key": false,
+        "references": [
+          "support_tickets.id"
+        ],
+        "type": "UUID"
+      },
+      {
+        "name": "author_id",
+        "nullable": false,
+        "primary_key": false,
+        "references": [],
+        "type": "UUID"
+      },
+      {
+        "name": "author_role",
+        "nullable": false,
+        "primary_key": false,
+        "references": [],
+        "type": "VARCHAR(16)"
+      },
+      {
+        "name": "client_message_id",
+        "nullable": false,
+        "primary_key": false,
+        "references": [],
+        "type": "UUID"
+      },
+      {
+        "name": "body",
+        "nullable": false,
+        "primary_key": false,
+        "references": [],
+        "type": "TEXT"
+      },
+      {
+        "name": "internal",
+        "nullable": false,
+        "primary_key": false,
+        "references": [],
+        "type": "BOOLEAN"
+      },
+      {
+        "name": "read_at",
+        "nullable": true,
+        "primary_key": false,
+        "references": [],
+        "type": "TIMESTAMP WITH TIME ZONE"
+      },
+      {
+        "name": "created_at",
+        "nullable": false,
+        "primary_key": false,
+        "references": [],
+        "type": "TIMESTAMP WITH TIME ZONE"
+      }
+    ],
+    "constraints": [
+      {
+        "columns": [
+          "ticket_id"
+        ],
+        "name": null,
+        "on_delete": "CASCADE",
+        "type": "ForeignKeyConstraint"
+      },
+      {
+        "columns": [
+          "id"
+        ],
+        "name": null,
+        "type": "PrimaryKeyConstraint"
+      },
+      {
+        "columns": [
+          "ticket_id",
+          "author_id",
+          "client_message_id"
+        ],
+        "name": "uq_support_message_client_id",
+        "type": "UniqueConstraint"
+      }
+    ],
+    "indexes": [
+      "CREATE INDEX ix_support_messages_author_id ON support_messages (author_id)",
+      "CREATE INDEX ix_support_messages_ticket_created ON support_messages (ticket_id, created_at)"
+    ]
+  },
+  "support_outbox_events": {
+    "columns": [
+      {
+        "name": "id",
+        "nullable": false,
+        "primary_key": true,
+        "references": [],
+        "type": "UUID"
+      },
+      {
+        "name": "event_key",
+        "nullable": false,
+        "primary_key": false,
+        "references": [],
+        "type": "VARCHAR(128)"
+      },
+      {
+        "name": "event_type",
+        "nullable": false,
+        "primary_key": false,
+        "references": [],
+        "type": "VARCHAR(80)"
+      },
+      {
+        "name": "payload",
+        "nullable": false,
+        "primary_key": false,
+        "references": [],
+        "type": "JSON"
+      },
+      {
+        "name": "published_at",
+        "nullable": true,
+        "primary_key": false,
+        "references": [],
+        "type": "TIMESTAMP WITH TIME ZONE"
+      },
+      {
+        "name": "created_at",
+        "nullable": false,
+        "primary_key": false,
+        "references": [],
+        "type": "TIMESTAMP WITH TIME ZONE"
+      }
+    ],
+    "constraints": [
+      {
+        "columns": [
+          "id"
+        ],
+        "name": null,
+        "type": "PrimaryKeyConstraint"
+      },
+      {
+        "columns": [
+          "event_key"
+        ],
+        "name": null,
+        "type": "UniqueConstraint"
+      }
+    ],
+    "indexes": []
+  },
+  "support_read_states": {
+    "columns": [
+      {
+        "name": "id",
+        "nullable": false,
+        "primary_key": true,
+        "references": [],
+        "type": "UUID"
+      },
+      {
+        "name": "ticket_id",
+        "nullable": false,
+        "primary_key": false,
+        "references": [
+          "support_tickets.id"
+        ],
+        "type": "UUID"
+      },
+      {
+        "name": "user_id",
+        "nullable": false,
+        "primary_key": false,
+        "references": [],
+        "type": "UUID"
+      },
+      {
+        "name": "last_read_at",
+        "nullable": false,
+        "primary_key": false,
+        "references": [],
+        "type": "TIMESTAMP WITH TIME ZONE"
+      }
+    ],
+    "constraints": [
+      {
+        "columns": [
+          "ticket_id"
+        ],
+        "name": null,
+        "on_delete": "CASCADE",
+        "type": "ForeignKeyConstraint"
+      },
+      {
+        "columns": [
+          "id"
+        ],
+        "name": null,
+        "type": "PrimaryKeyConstraint"
+      },
+      {
+        "columns": [
+          "ticket_id",
+          "user_id"
+        ],
+        "name": "uq_support_read_state_user_ticket",
+        "type": "UniqueConstraint"
+      }
+    ],
+    "indexes": []
+  },
+  "support_status_events": {
+    "columns": [
+      {
+        "name": "id",
+        "nullable": false,
+        "primary_key": true,
+        "references": [],
+        "type": "UUID"
+      },
+      {
+        "name": "ticket_id",
+        "nullable": false,
+        "primary_key": false,
+        "references": [
+          "support_tickets.id"
+        ],
+        "type": "UUID"
+      },
+      {
+        "name": "actor_id",
+        "nullable": false,
+        "primary_key": false,
+        "references": [],
+        "type": "UUID"
+      },
+      {
+        "name": "from_status",
+        "nullable": true,
+        "primary_key": false,
+        "references": [],
+        "type": "VARCHAR(32)"
+      },
+      {
+        "name": "to_status",
+        "nullable": false,
+        "primary_key": false,
+        "references": [],
+        "type": "VARCHAR(32)"
+      },
+      {
+        "name": "note",
+        "nullable": true,
+        "primary_key": false,
+        "references": [],
+        "type": "VARCHAR(240)"
+      },
+      {
+        "name": "created_at",
+        "nullable": false,
+        "primary_key": false,
+        "references": [],
+        "type": "TIMESTAMP WITH TIME ZONE"
+      }
+    ],
+    "constraints": [
+      {
+        "columns": [
+          "ticket_id"
+        ],
+        "name": null,
+        "on_delete": "CASCADE",
+        "type": "ForeignKeyConstraint"
+      },
+      {
+        "columns": [
+          "id"
+        ],
+        "name": null,
+        "type": "PrimaryKeyConstraint"
+      }
+    ],
+    "indexes": [
+      "CREATE INDEX ix_support_status_ticket_created ON support_status_events (ticket_id, created_at)"
+    ]
+  },
+  "support_tickets": {
+    "columns": [
+      {
+        "name": "id",
+        "nullable": false,
+        "primary_key": true,
+        "references": [],
+        "type": "UUID"
+      },
+      {
+        "name": "reference",
+        "nullable": false,
+        "primary_key": false,
+        "references": [],
+        "type": "VARCHAR(32)"
+      },
+      {
+        "name": "customer_id",
+        "nullable": false,
+        "primary_key": false,
+        "references": [],
+        "type": "UUID"
+      },
+      {
+        "name": "category",
+        "nullable": false,
+        "primary_key": false,
+        "references": [],
+        "type": "VARCHAR(24)"
+      },
+      {
+        "name": "subject",
+        "nullable": false,
+        "primary_key": false,
+        "references": [],
+        "type": "VARCHAR(160)"
+      },
+      {
+        "name": "order_id",
+        "nullable": true,
+        "primary_key": false,
+        "references": [],
+        "type": "UUID"
+      },
+      {
+        "name": "client_request_id",
+        "nullable": true,
+        "primary_key": false,
+        "references": [],
+        "type": "UUID"
+      },
+      {
+        "name": "status",
+        "nullable": false,
+        "primary_key": false,
+        "references": [],
+        "type": "VARCHAR(32)"
+      },
+      {
+        "name": "priority",
+        "nullable": false,
+        "primary_key": false,
+        "references": [],
+        "type": "VARCHAR(16)"
+      },
+      {
+        "name": "assigned_to",
+        "nullable": true,
+        "primary_key": false,
+        "references": [],
+        "type": "UUID"
+      },
+      {
+        "name": "resolved_at",
+        "nullable": true,
+        "primary_key": false,
+        "references": [],
+        "type": "TIMESTAMP WITH TIME ZONE"
+      },
+      {
+        "name": "satisfaction",
+        "nullable": true,
+        "primary_key": false,
+        "references": [],
+        "type": "INTEGER"
+      },
+      {
+        "name": "satisfaction_comment",
+        "nullable": true,
+        "primary_key": false,
+        "references": [],
+        "type": "VARCHAR(1000)"
+      },
+      {
+        "name": "created_at",
+        "nullable": false,
+        "primary_key": false,
+        "references": [],
+        "type": "TIMESTAMP WITH TIME ZONE"
+      },
+      {
+        "name": "updated_at",
+        "nullable": false,
+        "primary_key": false,
+        "references": [],
+        "type": "TIMESTAMP WITH TIME ZONE"
+      }
+    ],
+    "constraints": [
+      {
+        "columns": [
+          "id"
+        ],
+        "name": null,
+        "type": "PrimaryKeyConstraint"
+      },
+      {
+        "columns": [
+          "reference"
+        ],
+        "name": null,
+        "type": "UniqueConstraint"
+      }
+    ],
+    "indexes": [
+      "CREATE INDEX ix_support_tickets_assigned_to ON support_tickets (assigned_to)",
+      "CREATE INDEX ix_support_tickets_customer_id ON support_tickets (customer_id)",
+      "CREATE INDEX ix_support_tickets_customer_updated ON support_tickets (customer_id, updated_at)",
+      "CREATE INDEX ix_support_tickets_order_id ON support_tickets (order_id)",
+      "CREATE INDEX ix_support_tickets_status_priority ON support_tickets (status, priority)",
+      "CREATE UNIQUE INDEX uq_support_ticket_customer_request ON support_tickets (customer_id, client_request_id) WHERE client_request_id IS NOT NULL"
+    ]
+  }
+}

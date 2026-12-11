@@ -1,0 +1,80 @@
+# Apply only after the hardened cloud overlay, through manage.py --lightweight.
+x-demo-db: &demo-db
+  restart: "no"
+  mem_limit: 112m
+  shm_size: 24m
+  command: [postgres, -c, shared_buffers=16MB, -c, work_mem=1MB, -c, maintenance_work_mem=24MB, -c, autovacuum_work_mem=16MB, -c, autovacuum_max_workers=1, -c, max_parallel_workers=0, -c, jit=off, -c, max_connections=40]
+
+x-demo-app-env: &demo-app-env
+  WEB_CONCURRENCY: "1"
+  MALLOC_ARENA_MAX: "2"
+
+services:
+  postgres-users:
+    <<: *demo-db
+  postgres-products:
+    <<: *demo-db
+  postgres-orders:
+    <<: *demo-db
+  postgres-payments:
+    <<: *demo-db
+  postgres-delivery:
+    <<: *demo-db
+  postgres-notifications:
+    <<: *demo-db
+  postgres-support:
+    <<: *demo-db
+  user-service:
+    mem_limit: 192m
+    environment: *demo-app-env
+  product-service:
+    mem_limit: 320m
+    environment:
+      <<: *demo-app-env
+      OPENBLAS_NUM_THREADS: "1"
+      OMP_NUM_THREADS: "1"
+  cart-service:
+    mem_limit: 128m
+    environment: *demo-app-env
+  order-service:
+    mem_limit: 224m
+    environment: *demo-app-env
+  payment-service:
+    mem_limit: 160m
+    environment: *demo-app-env
+  delivery-service:
+    mem_limit: 176m
+    environment: *demo-app-env
+  notification-service:
+    mem_limit: 192m
+    environment: *demo-app-env
+  support-service:
+    mem_limit: 176m
+    environment: *demo-app-env
+  redis:
+    restart: "no"
+    mem_limit: 160m
+    command:
+      - /bin/sh
+      - -ec
+      - |
+        case "$${REDIS_PASSWORD}" in ""|*[!0-9a-fA-F]*) exit 1 ;; esac
+        exec redis-server --requirepass "$${REDIS_PASSWORD}" --appendonly yes --save "" --maxmemory 80mb --maxmemory-policy noeviction
+  rabbitmq:
+    restart: "no"
+    mem_limit: 320m
+    environment:
+      RABBITMQ_SERVER_ADDITIONAL_ERL_ARGS: "+S 2:2"
+      RABBITMQ_CTL_ERL_ARGS: "+S 1:1"
+    volumes:
+      - ./infrastructure/cloud/rabbitmq-lite.conf:/etc/rabbitmq/conf.d/40-cloud.conf:ro
+  mailpit:
+    mem_limit: 64m
+    environment:
+      MP_MAX_MESSAGES: "100"
+  frontend:
+    mem_limit: 384m
+    environment:
+      NODE_OPTIONS: "--max-old-space-size=224"
+  caddy:
+    mem_limit: 64m

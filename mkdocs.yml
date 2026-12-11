@@ -1,0 +1,88 @@
+site_name: JebicksonShop Developer Documentation
+site_description: Architecture, customer API contracts, and developer runbooks
+repo_url: https://github.com/jebickson/forme-ecommerce-platform
+repo_name: jebickson/forme-ecommerce-platform
+docs_dir: docs
+site_dir: .local-backups/documentation-site
+strict: true
+exclude_docs: |
+  generated/
+validation:
+  links:
+    not_found: warn
+    anchors: warn
+    absolute_links: warn
+theme:
+  name: material
+  font: false
+  icon:
+    logo: material/shopping-outline
+  features:
+    - navigation.sections
+    - navigation.top
+    - search.suggest
+    - content.code.copy
+  palette:
+    - scheme: default
+      primary: teal
+      toggle:
+        icon: material/weather-night
+        name: Switch to dark mode
+    - scheme: slate
+      primary: teal
+      toggle:
+        icon: material/weather-sunny
+        name: Switch to light mode
+plugins:
+  - search
+hooks:
+  - infrastructure/api-docs/mkdocs_hooks.py
+markdown_extensions:
+  - admonition
+  - tables
+  - toc:
+      permalink: true
+  - pymdownx.superfences:
+      custom_fences:
+        - name: mermaid
+          class: shop-mermaid
+          format: !!python/name:pymdownx.superfences.fence_code_format
+extra_javascript:
+  - assets/mermaid.min.js
+  - assets/mermaid-init.js
+nav:
+  - Overview: index.md
+  - Getting started: getting-started.md
+  - Architecture: ARCHITECTURE.md
+  - API reference:
+      - Overview and collections: api/index.md
+      - User: api/user.md
+      - Product: api/product.md
+      - Cart: api/cart.md
+      - Order: api/order.md
+      - Payment: api/payment.md
+      - Delivery: api/delivery.md
+      - Notification: api/notification.md
+      - Support: api/support.md
+  - Database design:
+      - Ownership and migrations: database/index.md
+      - User: database/user.md
+      - Product: database/product.md
+      - Cart storage: database/cart.md
+      - Order: database/order.md
+      - Payment: database/payment.md
+      - Delivery: database/delivery.md
+      - Notification: database/notification.md
+      - Support: database/support.md
+  - Operations:
+      - Security: SECURITY.md
+      - Testing and deployment: CICD.md
+      - Zero-cost cloud preparation: CLOUD_DEPLOYMENT.md
+      - Performance: PERFORMANCE.md
+      - Monitoring: MONITORING.md
+      - Backup: BACKUP.md
+      - Disaster recovery: DISASTER_RECOVERY.md
+      - Load testing: LOAD_TESTING.md
+      - Fault tolerance: RESILIENCE.md
+      - Troubleshooting: troubleshooting.md
+  - Contributing: CONTRIBUTING.md

@@ -20,6 +20,10 @@ DESTINATION = "rclone:shopdrive:jebicksonshop-encrypted"
 INTERVAL = 6 * HOUR
 
 
+class RecoveryPointUnavailable(BackupError):
+    pass
+
+
 def scheduled_candidates(records):
     return sorted((item for item in records if {"scheduled-cloud", "verified", CLOUD_TAG} <= set(item["tags"])),
                   key=lambda item: datetime.fromisoformat(item["time"]), reverse=True)
@@ -124,7 +128,7 @@ def copy_due(source, status, approved_repository, remote):
     database = next((item for item in state["history"] if item["kind"] in ("db", "full") and item["verified"]), None)
     files = next((item for item in state["history"] if item["kind"] in ("files", "full") and item["verified"]), None)
     if not database or not files or time.time() - database["started"] >= INTERVAL:
-        raise BackupError("A recent verified database backup and a verified file backup are required")
+        raise RecoveryPointUnavailable("A recent verified database backup and a verified file backup are required")
     identifier = "source-" + snapshot(source, database["snapshot"])
     if drive_repository(remote) != approved_repository:
         raise BackupError("Drive repository identity changed. Review and approve it again.")
@@ -158,7 +162,7 @@ def tick(source):
     status = {**state.get("cloud", {}), "enabled": True}
     now = time.time()
     if status.get("running"):
-        status.update(running=False, success=False)
+        status.update(running=False, success=False, failure_code="interrupted")
         state["cloud"] = status
         source.save(state)
     if now < status.get("next_due", 0) or now - status.get("last_attempt", 0) < HOUR:
@@ -171,8 +175,11 @@ def tick(source):
         with remote.writer_lock():
             copy_due(source, status, json.loads(policy.read_text(encoding="utf-8"))["repository"], remote)
         status.update(success=True)
+        status.pop("failure_code", None)
     except (BackupError, OSError, KeyError, ValueError) as error:
-        status.update(success=False)
+        status.update(success=False, failure_code=(
+            "source_unavailable" if isinstance(error, RecoveryPointUnavailable) else "offsite_failed"
+        ))
         raise BackupError(str(error) if isinstance(error, BackupError) else "Cloud backup configuration or data validation failed") from error
     finally:
         status["running"] = False

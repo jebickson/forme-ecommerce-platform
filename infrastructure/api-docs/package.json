@@ -1,0 +1,11 @@
+{
+  "name": "jebicksonshop-documentation",
+  "private": true,
+  "type": "module",
+  "devDependencies": {
+    "jsdom": "26.1.0",
+    "mermaid": "12.4.1",
+    "redoc": "2.5.2",
+    "swagger-ui-dist": "5.31.0"
+  }
+}

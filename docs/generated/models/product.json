@@ -1,0 +1,1162 @@
+{
+  "admin_audit_logs": {
+    "columns": [
+      {
+        "name": "id",
+        "nullable": false,
+        "primary_key": true,
+        "references": [],
+        "type": "UUID"
+      },
+      {
+        "name": "actor_id",
+        "nullable": false,
+        "primary_key": false,
+        "references": [],
+        "type": "UUID"
+      },
+      {
+        "name": "action",
+        "nullable": false,
+        "primary_key": false,
+        "references": [],
+        "type": "VARCHAR(80)"
+      },
+      {
+        "name": "entity_type",
+        "nullable": false,
+        "primary_key": false,
+        "references": [],
+        "type": "VARCHAR(40)"
+      },
+      {
+        "name": "entity_id",
+        "nullable": false,
+        "primary_key": false,
+        "references": [],
+        "type": "UUID"
+      },
+      {
+        "name": "details",
+        "nullable": false,
+        "primary_key": false,
+        "references": [],
+        "type": "JSON"
+      },
+      {
+        "name": "created_at",
+        "nullable": false,
+        "primary_key": false,
+        "references": [],
+        "type": "TIMESTAMP WITH TIME ZONE"
+      }
+    ],
+    "constraints": [
+      {
+        "columns": [
+          "id"
+        ],
+        "name": null,
+        "type": "PrimaryKeyConstraint"
+      }
+    ],
+    "indexes": [
+      "CREATE INDEX ix_admin_audit_logs_actor_id ON admin_audit_logs (actor_id)",
+      "CREATE INDEX ix_admin_audit_logs_entity_id ON admin_audit_logs (entity_id)"
+    ]
+  },
+  "categories": {
+    "columns": [
+      {
+        "name": "id",
+        "nullable": false,
+        "primary_key": true,
+        "references": [],
+        "type": "UUID"
+      },
+      {
+        "name": "parent_id",
+        "nullable": true,
+        "primary_key": false,
+        "references": [
+          "categories.id"
+        ],
+        "type": "UUID"
+      },
+      {
+        "name": "name",
+        "nullable": false,
+        "primary_key": false,
+        "references": [],
+        "type": "VARCHAR(120)"
+      },
+      {
+        "name": "description",
+        "nullable": true,
+        "primary_key": false,
+        "references": [],
+        "type": "VARCHAR(500)"
+      },
+      {
+        "name": "image_url",
+        "nullable": true,
+        "primary_key": false,
+        "references": [],
+        "type": "VARCHAR(2048)"
+      },
+      {
+        "name": "created_at",
+        "nullable": false,
+        "primary_key": false,
+        "references": [],
+        "type": "TIMESTAMP WITH TIME ZONE"
+      },
+      {
+        "name": "updated_at",
+        "nullable": false,
+        "primary_key": false,
+        "references": [],
+        "type": "TIMESTAMP WITH TIME ZONE"
+      }
+    ],
+    "constraints": [
+      {
+        "columns": [
+          "parent_id"
+        ],
+        "name": null,
+        "on_delete": "SET NULL",
+        "type": "ForeignKeyConstraint"
+      },
+      {
+        "columns": [
+          "id"
+        ],
+        "name": null,
+        "type": "PrimaryKeyConstraint"
+      },
+      {
+        "columns": [
+          "name"
+        ],
+        "name": "uq_categories_name",
+        "type": "UniqueConstraint"
+      }
+    ],
+    "indexes": [
+      "CREATE INDEX ix_categories_parent_id ON categories (parent_id)"
+    ]
+  },
+  "inventory_movements": {
+    "columns": [
+      {
+        "name": "id",
+        "nullable": false,
+        "primary_key": true,
+        "references": [],
+        "type": "UUID"
+      },
+      {
+        "name": "product_id",
+        "nullable": false,
+        "primary_key": false,
+        "references": [],
+        "type": "UUID"
+      },
+      {
+        "name": "kind",
+        "nullable": false,
+        "primary_key": false,
+        "references": [],
+        "type": "VARCHAR(24)"
+      },
+      {
+        "name": "quantity_before",
+        "nullable": false,
+        "primary_key": false,
+        "references": [],
+        "type": "INTEGER"
+      },
+      {
+        "name": "quantity_after",
+        "nullable": false,
+        "primary_key": false,
+        "references": [],
+        "type": "INTEGER"
+      },
+      {
+        "name": "quantity",
+        "nullable": false,
+        "primary_key": false,
+        "references": [],
+        "type": "INTEGER"
+      },
+      {
+        "name": "reason",
+        "nullable": false,
+        "primary_key": false,
+        "references": [],
+        "type": "VARCHAR(300)"
+      },
+      {
+        "name": "actor_id",
+        "nullable": true,
+        "primary_key": false,
+        "references": [],
+        "type": "UUID"
+      },
+      {
+        "name": "request_id",
+        "nullable": true,
+        "primary_key": false,
+        "references": [],
+        "type": "UUID"
+      },
+      {
+        "name": "reservation_id",
+        "nullable": true,
+        "primary_key": false,
+        "references": [],
+        "type": "UUID"
+      },
+      {
+        "name": "created_at",
+        "nullable": false,
+        "primary_key": false,
+        "references": [],
+        "type": "TIMESTAMP WITH TIME ZONE"
+      }
+    ],
+    "constraints": [
+      {
+        "columns": [],
+        "expression": "quantity_before >= 0 AND quantity_after >= 0",
+        "name": "ck_inventory_movement_quantities",
+        "type": "CheckConstraint"
+      },
+      {
+        "columns": [
+          "id"
+        ],
+        "name": null,
+        "type": "PrimaryKeyConstraint"
+      },
+      {
+        "columns": [
+          "product_id",
+          "request_id"
+        ],
+        "name": "uq_inventory_movements_product_request",
+        "type": "UniqueConstraint"
+      }
+    ],
+    "indexes": [
+      "CREATE INDEX ix_inventory_movements_product_created ON inventory_movements (product_id, created_at)"
+    ]
+  },
+  "inventory_reservations": {
+    "columns": [
+      {
+        "name": "id",
+        "nullable": false,
+        "primary_key": true,
+        "references": [],
+        "type": "UUID"
+      },
+      {
+        "name": "reservation_id",
+        "nullable": false,
+        "primary_key": false,
+        "references": [],
+        "type": "UUID"
+      },
+      {
+        "name": "product_id",
+        "nullable": false,
+        "primary_key": false,
+        "references": [
+          "products.id"
+        ],
+        "type": "UUID"
+      },
+      {
+        "name": "quantity",
+        "nullable": false,
+        "primary_key": false,
+        "references": [],
+        "type": "INTEGER"
+      },
+      {
+        "name": "expected_price",
+        "nullable": false,
+        "primary_key": false,
+        "references": [],
+        "type": "NUMERIC(10, 2)"
+      },
+      {
+        "name": "return_case_id",
+        "nullable": true,
+        "primary_key": false,
+        "references": [],
+        "type": "UUID"
+      },
+      {
+        "name": "returned_quantity",
+        "nullable": true,
+        "primary_key": false,
+        "references": [],
+        "type": "INTEGER"
+      },
+      {
+        "name": "committed_at",
+        "nullable": true,
+        "primary_key": false,
+        "references": [],
+        "type": "TIMESTAMP WITH TIME ZONE"
+      },
+      {
+        "name": "expires_at",
+        "nullable": false,
+        "primary_key": false,
+        "references": [],
+        "type": "TIMESTAMP WITH TIME ZONE"
+      },
+      {
+        "name": "status",
+        "nullable": false,
+        "primary_key": false,
+        "references": [],
+        "type": "VARCHAR(16)"
+      },
+      {
+        "name": "created_at",
+        "nullable": false,
+        "primary_key": false,
+        "references": [],
+        "type": "TIMESTAMP WITH TIME ZONE"
+      }
+    ],
+    "constraints": [
+      {
+        "columns": [],
+        "expression": "quantity > 0",
+        "name": "ck_inventory_reservations_quantity",
+        "type": "CheckConstraint"
+      },
+      {
+        "columns": [],
+        "expression": "status IN ('reserved', 'released', 'expired', 'committed')",
+        "name": "ck_inventory_reservations_status",
+        "type": "CheckConstraint"
+      },
+      {
+        "columns": [
+          "product_id"
+        ],
+        "name": null,
+        "on_delete": "CASCADE",
+        "type": "ForeignKeyConstraint"
+      },
+      {
+        "columns": [
+          "id"
+        ],
+        "name": null,
+        "type": "PrimaryKeyConstraint"
+      },
+      {
+        "columns": [
+          "reservation_id",
+          "product_id"
+        ],
+        "name": "uq_inventory_reservations_order_product",
+        "type": "UniqueConstraint"
+      }
+    ],
+    "indexes": [
+      "CREATE INDEX ix_inventory_reservations_reservation_id ON inventory_reservations (reservation_id)",
+      "CREATE INDEX ix_reservation_product_status_commit ON inventory_reservations (product_id, status, committed_at)",
+      "CREATE INDEX ix_reservation_status_expiry ON inventory_reservations (status, expires_at)"
+    ]
+  },
+  "product_interactions": {
+    "columns": [
+      {
+        "name": "id",
+        "nullable": false,
+        "primary_key": true,
+        "references": [],
+        "type": "UUID"
+      },
+      {
+        "name": "user_id",
+        "nullable": true,
+        "primary_key": false,
+        "references": [],
+        "type": "UUID"
+      },
+      {
+        "name": "product_id",
+        "nullable": false,
+        "primary_key": false,
+        "references": [
+          "products.id"
+        ],
+        "type": "UUID"
+      },
+      {
+        "name": "event_type",
+        "nullable": false,
+        "primary_key": false,
+        "references": [],
+        "type": "VARCHAR(16)"
+      },
+      {
+        "name": "created_at",
+        "nullable": false,
+        "primary_key": false,
+        "references": [],
+        "type": "TIMESTAMP WITH TIME ZONE"
+      }
+    ],
+    "constraints": [
+      {
+        "columns": [],
+        "expression": "event_type IN ('view', 'impression', 'click')",
+        "name": "ck_product_interactions_event_type",
+        "type": "CheckConstraint"
+      },
+      {
+        "columns": [
+          "product_id"
+        ],
+        "name": null,
+        "on_delete": "CASCADE",
+        "type": "ForeignKeyConstraint"
+      },
+      {
+        "columns": [
+          "id"
+        ],
+        "name": null,
+        "type": "PrimaryKeyConstraint"
+      }
+    ],
+    "indexes": [
+      "CREATE INDEX ix_product_interactions_product_event_created ON product_interactions (product_id, event_type, created_at)",
+      "CREATE INDEX ix_product_interactions_user_created ON product_interactions (user_id, created_at)",
+      "CREATE INDEX ix_product_interactions_user_id ON product_interactions (user_id)"
+    ]
+  },
+  "product_reviews": {
+    "columns": [
+      {
+        "name": "id",
+        "nullable": false,
+        "primary_key": true,
+        "references": [],
+        "type": "UUID"
+      },
+      {
+        "name": "user_id",
+        "nullable": false,
+        "primary_key": false,
+        "references": [],
+        "type": "UUID"
+      },
+      {
+        "name": "product_id",
+        "nullable": false,
+        "primary_key": false,
+        "references": [
+          "products.id"
+        ],
+        "type": "UUID"
+      },
+      {
+        "name": "order_id",
+        "nullable": false,
+        "primary_key": false,
+        "references": [],
+        "type": "UUID"
+      },
+      {
+        "name": "rating",
+        "nullable": false,
+        "primary_key": false,
+        "references": [],
+        "type": "INTEGER"
+      },
+      {
+        "name": "title",
+        "nullable": false,
+        "primary_key": false,
+        "references": [],
+        "type": "VARCHAR(120)"
+      },
+      {
+        "name": "description",
+        "nullable": false,
+        "primary_key": false,
+        "references": [],
+        "type": "VARCHAR(2500)"
+      },
+      {
+        "name": "status",
+        "nullable": false,
+        "primary_key": false,
+        "references": [],
+        "type": "VARCHAR(16)"
+      },
+      {
+        "name": "response",
+        "nullable": true,
+        "primary_key": false,
+        "references": [],
+        "type": "VARCHAR(1500)"
+      },
+      {
+        "name": "created_at",
+        "nullable": false,
+        "primary_key": false,
+        "references": [],
+        "type": "TIMESTAMP WITH TIME ZONE"
+      }
+    ],
+    "constraints": [
+      {
+        "columns": [],
+        "expression": "rating BETWEEN 1 AND 5",
+        "name": "ck_review_rating",
+        "type": "CheckConstraint"
+      },
+      {
+        "columns": [],
+        "expression": "status IN ('pending', 'published', 'rejected', 'hidden')",
+        "name": "ck_review_status",
+        "type": "CheckConstraint"
+      },
+      {
+        "columns": [
+          "product_id"
+        ],
+        "name": null,
+        "on_delete": "CASCADE",
+        "type": "ForeignKeyConstraint"
+      },
+      {
+        "columns": [
+          "id"
+        ],
+        "name": null,
+        "type": "PrimaryKeyConstraint"
+      },
+      {
+        "columns": [
+          "user_id",
+          "product_id"
+        ],
+        "name": "uq_review_customer_product",
+        "type": "UniqueConstraint"
+      }
+    ],
+    "indexes": [
+      "CREATE INDEX ix_product_reviews_user_id ON product_reviews (user_id)",
+      "CREATE INDEX ix_review_product_status ON product_reviews (product_id, status)",
+      "CREATE INDEX ix_review_status_created ON product_reviews (status, created_at)"
+    ]
+  },
+  "products": {
+    "columns": [
+      {
+        "name": "id",
+        "nullable": false,
+        "primary_key": true,
+        "references": [],
+        "type": "UUID"
+      },
+      {
+        "name": "category_id",
+        "nullable": true,
+        "primary_key": false,
+        "references": [
+          "categories.id"
+        ],
+        "type": "UUID"
+      },
+      {
+        "name": "name",
+        "nullable": false,
+        "primary_key": false,
+        "references": [],
+        "type": "VARCHAR(200)"
+      },
+      {
+        "name": "description",
+        "nullable": true,
+        "primary_key": false,
+        "references": [],
+        "type": "VARCHAR(2000)"
+      },
+      {
+        "name": "sku",
+        "nullable": false,
+        "primary_key": false,
+        "references": [],
+        "type": "VARCHAR(64)"
+      },
+      {
+        "name": "price",
+        "nullable": false,
+        "primary_key": false,
+        "references": [],
+        "type": "NUMERIC(10, 2)"
+      },
+      {
+        "name": "compare_at_price",
+        "nullable": true,
+        "primary_key": false,
+        "references": [],
+        "type": "NUMERIC(10, 2)"
+      },
+      {
+        "name": "is_active",
+        "nullable": false,
+        "primary_key": false,
+        "references": [],
+        "type": "BOOLEAN"
+      },
+      {
+        "name": "is_published",
+        "nullable": false,
+        "primary_key": false,
+        "references": [],
+        "type": "BOOLEAN"
+      },
+      {
+        "name": "stock_quantity",
+        "nullable": false,
+        "primary_key": false,
+        "references": [],
+        "type": "INTEGER"
+      },
+      {
+        "name": "low_stock_threshold",
+        "nullable": false,
+        "primary_key": false,
+        "references": [],
+        "type": "INTEGER"
+      },
+      {
+        "name": "image_urls",
+        "nullable": false,
+        "primary_key": false,
+        "references": [],
+        "type": "JSON"
+      },
+      {
+        "name": "tags",
+        "nullable": false,
+        "primary_key": false,
+        "references": [],
+        "type": "JSON"
+      },
+      {
+        "name": "attributes",
+        "nullable": false,
+        "primary_key": false,
+        "references": [],
+        "type": "JSON"
+      },
+      {
+        "name": "created_at",
+        "nullable": false,
+        "primary_key": false,
+        "references": [],
+        "type": "TIMESTAMP WITH TIME ZONE"
+      },
+      {
+        "name": "updated_at",
+        "nullable": false,
+        "primary_key": false,
+        "references": [],
+        "type": "TIMESTAMP WITH TIME ZONE"
+      }
+    ],
+    "constraints": [
+      {
+        "columns": [],
+        "expression": "low_stock_threshold >= 0",
+        "name": "ck_products_low_stock_threshold",
+        "type": "CheckConstraint"
+      },
+      {
+        "columns": [],
+        "expression": "price >= 0",
+        "name": "ck_products_price_nonnegative",
+        "type": "CheckConstraint"
+      },
+      {
+        "columns": [],
+        "expression": "stock_quantity >= 0",
+        "name": "ck_products_stock_nonnegative",
+        "type": "CheckConstraint"
+      },
+      {
+        "columns": [
+          "category_id"
+        ],
+        "name": null,
+        "on_delete": "SET NULL",
+        "type": "ForeignKeyConstraint"
+      },
+      {
+        "columns": [
+          "id"
+        ],
+        "name": null,
+        "type": "PrimaryKeyConstraint"
+      },
+      {
+        "columns": [
+          "sku"
+        ],
+        "name": "uq_products_sku",
+        "type": "UniqueConstraint"
+      }
+    ],
+    "indexes": [
+      "CREATE INDEX ix_products_category_id ON products (category_id)",
+      "CREATE INDEX ix_products_compare_at_price ON products (compare_at_price)",
+      "CREATE INDEX ix_products_name ON products (name)",
+      "CREATE INDEX ix_products_price ON products (price)",
+      "CREATE INDEX ix_products_stock_quantity ON products (stock_quantity)"
+    ]
+  },
+  "recommendation_config": {
+    "columns": [
+      {
+        "name": "id",
+        "nullable": false,
+        "primary_key": true,
+        "references": [],
+        "type": "INTEGER"
+      },
+      {
+        "name": "sections",
+        "nullable": false,
+        "primary_key": false,
+        "references": [],
+        "type": "JSON"
+      },
+      {
+        "name": "limits",
+        "nullable": false,
+        "primary_key": false,
+        "references": [],
+        "type": "JSON"
+      },
+      {
+        "name": "weights",
+        "nullable": false,
+        "primary_key": false,
+        "references": [],
+        "type": "JSON"
+      },
+      {
+        "name": "updated_at",
+        "nullable": false,
+        "primary_key": false,
+        "references": [],
+        "type": "TIMESTAMP WITH TIME ZONE"
+      }
+    ],
+    "constraints": [
+      {
+        "columns": [
+          "id"
+        ],
+        "name": null,
+        "type": "PrimaryKeyConstraint"
+      }
+    ],
+    "indexes": []
+  },
+  "recommendation_preferences": {
+    "columns": [
+      {
+        "name": "user_id",
+        "nullable": false,
+        "primary_key": true,
+        "references": [],
+        "type": "UUID"
+      },
+      {
+        "name": "personalized_enabled",
+        "nullable": false,
+        "primary_key": false,
+        "references": [],
+        "type": "BOOLEAN"
+      },
+      {
+        "name": "updated_at",
+        "nullable": false,
+        "primary_key": false,
+        "references": [],
+        "type": "TIMESTAMP WITH TIME ZONE"
+      }
+    ],
+    "constraints": [
+      {
+        "columns": [
+          "user_id"
+        ],
+        "name": null,
+        "type": "PrimaryKeyConstraint"
+      }
+    ],
+    "indexes": []
+  },
+  "review_helpful_votes": {
+    "columns": [
+      {
+        "name": "review_id",
+        "nullable": false,
+        "primary_key": true,
+        "references": [
+          "product_reviews.id"
+        ],
+        "type": "UUID"
+      },
+      {
+        "name": "user_id",
+        "nullable": false,
+        "primary_key": true,
+        "references": [],
+        "type": "UUID"
+      }
+    ],
+    "constraints": [
+      {
+        "columns": [
+          "review_id"
+        ],
+        "name": null,
+        "on_delete": "CASCADE",
+        "type": "ForeignKeyConstraint"
+      },
+      {
+        "columns": [
+          "review_id",
+          "user_id"
+        ],
+        "name": null,
+        "type": "PrimaryKeyConstraint"
+      }
+    ],
+    "indexes": []
+  },
+  "review_outbox_events": {
+    "columns": [
+      {
+        "name": "id",
+        "nullable": false,
+        "primary_key": true,
+        "references": [],
+        "type": "UUID"
+      },
+      {
+        "name": "event_type",
+        "nullable": false,
+        "primary_key": false,
+        "references": [],
+        "type": "VARCHAR(80)"
+      },
+      {
+        "name": "payload",
+        "nullable": false,
+        "primary_key": false,
+        "references": [],
+        "type": "JSON"
+      },
+      {
+        "name": "published_at",
+        "nullable": true,
+        "primary_key": false,
+        "references": [],
+        "type": "TIMESTAMP WITH TIME ZONE"
+      },
+      {
+        "name": "created_at",
+        "nullable": false,
+        "primary_key": false,
+        "references": [],
+        "type": "TIMESTAMP WITH TIME ZONE"
+      }
+    ],
+    "constraints": [
+      {
+        "columns": [
+          "id"
+        ],
+        "name": null,
+        "type": "PrimaryKeyConstraint"
+      }
+    ],
+    "indexes": []
+  },
+  "search_events": {
+    "columns": [
+      {
+        "name": "id",
+        "nullable": false,
+        "primary_key": true,
+        "references": [],
+        "type": "UUID"
+      },
+      {
+        "name": "normalized_query",
+        "nullable": false,
+        "primary_key": false,
+        "references": [],
+        "type": "VARCHAR(200)"
+      },
+      {
+        "name": "event_type",
+        "nullable": false,
+        "primary_key": false,
+        "references": [],
+        "type": "VARCHAR(16)"
+      },
+      {
+        "name": "result_count",
+        "nullable": true,
+        "primary_key": false,
+        "references": [],
+        "type": "INTEGER"
+      },
+      {
+        "name": "product_id",
+        "nullable": true,
+        "primary_key": false,
+        "references": [
+          "products.id"
+        ],
+        "type": "UUID"
+      },
+      {
+        "name": "user_id",
+        "nullable": true,
+        "primary_key": false,
+        "references": [],
+        "type": "UUID"
+      },
+      {
+        "name": "order_id",
+        "nullable": true,
+        "primary_key": false,
+        "references": [],
+        "type": "UUID"
+      },
+      {
+        "name": "created_at",
+        "nullable": false,
+        "primary_key": false,
+        "references": [],
+        "type": "TIMESTAMP WITH TIME ZONE"
+      }
+    ],
+    "constraints": [
+      {
+        "columns": [],
+        "expression": "event_type IN ('search', 'click', 'conversion')",
+        "name": "ck_search_events_type",
+        "type": "CheckConstraint"
+      },
+      {
+        "columns": [
+          "product_id"
+        ],
+        "name": null,
+        "on_delete": "SET NULL",
+        "type": "ForeignKeyConstraint"
+      },
+      {
+        "columns": [
+          "id"
+        ],
+        "name": null,
+        "type": "PrimaryKeyConstraint"
+      },
+      {
+        "columns": [
+          "order_id"
+        ],
+        "name": "uq_search_events_order_conversion",
+        "type": "UniqueConstraint"
+      }
+    ],
+    "indexes": [
+      "CREATE INDEX ix_search_events_normalized_query ON search_events (normalized_query)",
+      "CREATE INDEX ix_search_events_query_created ON search_events (normalized_query, created_at)",
+      "CREATE INDEX ix_search_events_type_created ON search_events (event_type, created_at)",
+      "CREATE INDEX ix_search_events_user_id ON search_events (user_id)"
+    ]
+  },
+  "search_promotions": {
+    "columns": [
+      {
+        "name": "product_id",
+        "nullable": false,
+        "primary_key": true,
+        "references": [
+          "products.id"
+        ],
+        "type": "UUID"
+      },
+      {
+        "name": "active",
+        "nullable": false,
+        "primary_key": false,
+        "references": [],
+        "type": "BOOLEAN"
+      },
+      {
+        "name": "created_at",
+        "nullable": false,
+        "primary_key": false,
+        "references": [],
+        "type": "TIMESTAMP WITH TIME ZONE"
+      }
+    ],
+    "constraints": [
+      {
+        "columns": [
+          "product_id"
+        ],
+        "name": null,
+        "on_delete": "CASCADE",
+        "type": "ForeignKeyConstraint"
+      },
+      {
+        "columns": [
+          "product_id"
+        ],
+        "name": null,
+        "type": "PrimaryKeyConstraint"
+      }
+    ],
+    "indexes": []
+  },
+  "search_synonyms": {
+    "columns": [
+      {
+        "name": "id",
+        "nullable": false,
+        "primary_key": true,
+        "references": [],
+        "type": "UUID"
+      },
+      {
+        "name": "term",
+        "nullable": false,
+        "primary_key": false,
+        "references": [],
+        "type": "VARCHAR(120)"
+      },
+      {
+        "name": "synonyms",
+        "nullable": false,
+        "primary_key": false,
+        "references": [],
+        "type": "JSON"
+      },
+      {
+        "name": "created_at",
+        "nullable": false,
+        "primary_key": false,
+        "references": [],
+        "type": "TIMESTAMP WITH TIME ZONE"
+      },
+      {
+        "name": "updated_at",
+        "nullable": false,
+        "primary_key": false,
+        "references": [],
+        "type": "TIMESTAMP WITH TIME ZONE"
+      }
+    ],
+    "constraints": [
+      {
+        "columns": [
+          "id"
+        ],
+        "name": null,
+        "type": "PrimaryKeyConstraint"
+      },
+      {
+        "columns": [
+          "term"
+        ],
+        "name": null,
+        "type": "UniqueConstraint"
+      }
+    ],
+    "indexes": []
+  },
+  "stock_subscriptions": {
+    "columns": [
+      {
+        "name": "product_id",
+        "nullable": false,
+        "primary_key": true,
+        "references": [
+          "products.id"
+        ],
+        "type": "UUID"
+      },
+      {
+        "name": "user_id",
+        "nullable": false,
+        "primary_key": true,
+        "references": [],
+        "type": "UUID"
+      },
+      {
+        "name": "subscribed_at",
+        "nullable": false,
+        "primary_key": false,
+        "references": [],
+        "type": "TIMESTAMP WITH TIME ZONE"
+      },
+      {
+        "name": "inactive_at",
+        "nullable": true,
+        "primary_key": false,
+        "references": [],
+        "type": "TIMESTAMP WITH TIME ZONE"
+      }
+    ],
+    "constraints": [
+      {
+        "columns": [
+          "product_id"
+        ],
+        "name": null,
+        "on_delete": "CASCADE",
+        "type": "ForeignKeyConstraint"
+      },
+      {
+        "columns": [
+          "product_id",
+          "user_id"
+        ],
+        "name": null,
+        "type": "PrimaryKeyConstraint"
+      }
+    ],
+    "indexes": [
+      "CREATE INDEX ix_stock_subscriptions_pending ON stock_subscriptions (product_id) WHERE inactive_at IS NULL"
+    ]
+  }
+}

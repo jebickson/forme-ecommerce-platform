@@ -5,6 +5,7 @@ from decimal import ROUND_DOWN
 from typing import Literal
 
 import httpx
+from shop_resilience import ResilientClient
 from fastapi import HTTPException
 from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import String, cast, func, or_, select
@@ -331,8 +332,13 @@ class AfterSalesService:
 
     @staticmethod
     async def call(base: str, method: str, path: str, **kwargs):
+        dependency = {
+            settings.delivery_service_url: "delivery-service",
+            settings.product_service_url: "product-service",
+            settings.payment_service_url: "payment-service",
+        }[base]
         try:
-            async with httpx.AsyncClient(timeout=5) as client:
+            async with ResilientClient(dependency=dependency, timeout=5) as client:
                 response = await client.request(method, base.rstrip("/") + path, **kwargs)
             if response.is_success:
                 return response.json()

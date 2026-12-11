@@ -14,8 +14,14 @@ from uuid import uuid4
 
 from app.main import app
 import telemetry
+try:
+    from shop_resilience import metrics_lines as resilience_metrics
+except ImportError:  # Allow the monitoring overlay to remain usable during a rolling rebuild.
+    def resilience_metrics():
+        return ()
 
 START = time.time()
+LAST_READY = None
 BUCKETS = (0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10)
 REQUESTS = defaultdict(list)
 SQL = defaultdict(list)
@@ -167,7 +173,10 @@ async def readiness(scope):
 
 
 async def scrape(scope, send):
+    global LAST_READY
     database, redis, ready = await asyncio.gather(database_metrics(), redis_metrics(), readiness(scope))
+    if ready:
+        LAST_READY = time.time()
     lines = [
         "# TYPE shop_http_request_duration_seconds histogram",
         *metrics_lines("shop_http_request_duration_seconds", REQUESTS, ("method", "route", "status")),
@@ -179,7 +188,10 @@ async def scrape(scope, send):
         f'shop_active_requests{{protocol="http"}} {ACTIVE["http"]}',
         f'shop_active_requests{{protocol="websocket"}} {ACTIVE["websocket"]}',
         *capture_container(), *database, *redis,
+        *resilience_metrics(),
     ]
+    if LAST_READY is not None:
+        lines.append(f"shop_service_last_ready_timestamp_seconds {LAST_READY}")
     body = ("\n".join(lines) + "\n").encode()
     if telemetry.SERVICE in {"product-service", "notification-service"}:
         from prometheus_client import generate_latest
@@ -203,7 +215,7 @@ async def application(scope, receive, send):
         return await scrape(scope, send)
     if protocol not in {"http", "websocket"}:
         return await app(scope, receive, send)
-    if scope.get("path") == "/health":
+    if scope.get("path") in {"/health", "/livez"}:
         return await app(scope, receive, send)
 
     headers = dict(scope.get("headers", ()))

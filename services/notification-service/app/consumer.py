@@ -8,6 +8,7 @@ import aio_pika
 from aio_pika.abc import AbstractIncomingMessage, AbstractRobustConnection
 from prometheus_client import Counter, Histogram
 from pydantic import ValidationError
+from shop_resilience import backoff
 
 from app.clients import UserContactClient
 from app.config import rabbitmq_url, settings
@@ -56,6 +57,7 @@ class NotificationEventConsumer:
         return bool(connected_event and connected_event.is_set())
 
     async def run(self) -> None:
+        failures = 0
         while True:
             try:
                 await self._consume()
@@ -64,7 +66,8 @@ class NotificationEventConsumer:
             except Exception:  # noqa: BLE001 - supervise and reconnect the consumer
                 logger.warning("Notification event consumer disconnected; retrying.")
                 await self.close()
-                await asyncio.sleep(3)
+                await asyncio.sleep(backoff(failures, base=3, limit=30))
+                failures += 1
 
     async def _consume(self) -> None:
         self._connection = await aio_pika.connect_robust(rabbitmq_url(), timeout=5)
@@ -161,6 +164,7 @@ class NotificationEventConsumer:
             try:
                 await self._republish(message, settings.dead_letter_queue, error)
             except Exception:
+                await asyncio.sleep(backoff(0, base=2, limit=2))
                 await message.nack(requeue=True)
                 return
             await message.ack()
@@ -185,6 +189,7 @@ class NotificationEventConsumer:
                     ),
                 )
             except Exception:  # noqa: BLE001 - nack if republishing cannot complete
+                await asyncio.sleep(backoff(0, base=2, limit=2))
                 await message.nack(requeue=True)
                 return
             await message.ack()

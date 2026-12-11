@@ -1,0 +1,1072 @@
+{
+  "after_sales_cases": {
+    "columns": [
+      {
+        "name": "id",
+        "nullable": false,
+        "primary_key": true,
+        "references": [],
+        "type": "UUID"
+      },
+      {
+        "name": "order_id",
+        "nullable": false,
+        "primary_key": false,
+        "references": [
+          "orders.id"
+        ],
+        "type": "UUID"
+      },
+      {
+        "name": "kind",
+        "nullable": false,
+        "primary_key": false,
+        "references": [],
+        "type": "VARCHAR(16)"
+      },
+      {
+        "name": "status",
+        "nullable": false,
+        "primary_key": false,
+        "references": [],
+        "type": "VARCHAR(24)"
+      },
+      {
+        "name": "reason",
+        "nullable": false,
+        "primary_key": false,
+        "references": [],
+        "type": "VARCHAR(40)"
+      },
+      {
+        "name": "decision_note",
+        "nullable": true,
+        "primary_key": false,
+        "references": [],
+        "type": "VARCHAR(500)"
+      },
+      {
+        "name": "description",
+        "nullable": true,
+        "primary_key": false,
+        "references": [],
+        "type": "VARCHAR(1000)"
+      },
+      {
+        "name": "return_items",
+        "nullable": true,
+        "primary_key": false,
+        "references": [],
+        "type": "JSON"
+      },
+      {
+        "name": "refund_amount_paise",
+        "nullable": true,
+        "primary_key": false,
+        "references": [],
+        "type": "INTEGER"
+      },
+      {
+        "name": "audit",
+        "nullable": false,
+        "primary_key": false,
+        "references": [],
+        "type": "JSON"
+      },
+      {
+        "name": "refund_authorized",
+        "nullable": false,
+        "primary_key": false,
+        "references": [],
+        "type": "BOOLEAN"
+      },
+      {
+        "name": "refund_dispatched",
+        "nullable": false,
+        "primary_key": false,
+        "references": [],
+        "type": "BOOLEAN"
+      },
+      {
+        "name": "created_at",
+        "nullable": false,
+        "primary_key": false,
+        "references": [],
+        "type": "TIMESTAMP WITH TIME ZONE"
+      },
+      {
+        "name": "updated_at",
+        "nullable": false,
+        "primary_key": false,
+        "references": [],
+        "type": "TIMESTAMP WITH TIME ZONE"
+      }
+    ],
+    "constraints": [
+      {
+        "columns": [
+          "order_id"
+        ],
+        "name": null,
+        "type": "ForeignKeyConstraint"
+      },
+      {
+        "columns": [
+          "id"
+        ],
+        "name": null,
+        "type": "PrimaryKeyConstraint"
+      },
+      {
+        "columns": [
+          "order_id",
+          "kind"
+        ],
+        "name": "uq_after_sales_order_kind",
+        "type": "UniqueConstraint"
+      }
+    ],
+    "indexes": []
+  },
+  "coupons": {
+    "columns": [
+      {
+        "name": "id",
+        "nullable": false,
+        "primary_key": true,
+        "references": [],
+        "type": "UUID"
+      },
+      {
+        "name": "code",
+        "nullable": false,
+        "primary_key": false,
+        "references": [],
+        "type": "VARCHAR(32)"
+      },
+      {
+        "name": "kind",
+        "nullable": false,
+        "primary_key": false,
+        "references": [],
+        "type": "VARCHAR(8)"
+      },
+      {
+        "name": "value",
+        "nullable": false,
+        "primary_key": false,
+        "references": [],
+        "type": "NUMERIC(12, 2)"
+      },
+      {
+        "name": "minimum",
+        "nullable": false,
+        "primary_key": false,
+        "references": [],
+        "type": "NUMERIC(12, 2)"
+      },
+      {
+        "name": "maximum_discount",
+        "nullable": true,
+        "primary_key": false,
+        "references": [],
+        "type": "NUMERIC(12, 2)"
+      },
+      {
+        "name": "expires_at",
+        "nullable": true,
+        "primary_key": false,
+        "references": [],
+        "type": "TIMESTAMP WITH TIME ZONE"
+      },
+      {
+        "name": "first_order",
+        "nullable": false,
+        "primary_key": false,
+        "references": [],
+        "type": "BOOLEAN"
+      },
+      {
+        "name": "customer_limit",
+        "nullable": false,
+        "primary_key": false,
+        "references": [],
+        "type": "INTEGER"
+      },
+      {
+        "name": "usage_limit",
+        "nullable": true,
+        "primary_key": false,
+        "references": [],
+        "type": "INTEGER"
+      },
+      {
+        "name": "active",
+        "nullable": false,
+        "primary_key": false,
+        "references": [],
+        "type": "BOOLEAN"
+      }
+    ],
+    "constraints": [
+      {
+        "columns": [
+          "id"
+        ],
+        "name": null,
+        "type": "PrimaryKeyConstraint"
+      },
+      {
+        "columns": [
+          "code"
+        ],
+        "name": null,
+        "type": "UniqueConstraint"
+      }
+    ],
+    "indexes": []
+  },
+  "credit_notes": {
+    "columns": [
+      {
+        "name": "id",
+        "nullable": false,
+        "primary_key": true,
+        "references": [],
+        "type": "UUID"
+      },
+      {
+        "name": "invoice_id",
+        "nullable": false,
+        "primary_key": false,
+        "references": [
+          "invoices.id"
+        ],
+        "type": "UUID"
+      },
+      {
+        "name": "order_id",
+        "nullable": false,
+        "primary_key": false,
+        "references": [
+          "orders.id"
+        ],
+        "type": "UUID"
+      },
+      {
+        "name": "user_id",
+        "nullable": false,
+        "primary_key": false,
+        "references": [],
+        "type": "UUID"
+      },
+      {
+        "name": "refund_reference",
+        "nullable": false,
+        "primary_key": false,
+        "references": [],
+        "type": "VARCHAR(64)"
+      },
+      {
+        "name": "credit_note_number",
+        "nullable": false,
+        "primary_key": false,
+        "references": [],
+        "type": "VARCHAR(48)"
+      },
+      {
+        "name": "amount_paise",
+        "nullable": false,
+        "primary_key": false,
+        "references": [],
+        "type": "INTEGER"
+      },
+      {
+        "name": "status",
+        "nullable": false,
+        "primary_key": false,
+        "references": [],
+        "type": "VARCHAR(16)"
+      },
+      {
+        "name": "snapshot",
+        "nullable": false,
+        "primary_key": false,
+        "references": [],
+        "type": "JSON"
+      },
+      {
+        "name": "storage_key",
+        "nullable": true,
+        "primary_key": false,
+        "references": [],
+        "type": "VARCHAR(80)"
+      },
+      {
+        "name": "created_at",
+        "nullable": false,
+        "primary_key": false,
+        "references": [],
+        "type": "TIMESTAMP WITH TIME ZONE"
+      },
+      {
+        "name": "generated_at",
+        "nullable": true,
+        "primary_key": false,
+        "references": [],
+        "type": "TIMESTAMP WITH TIME ZONE"
+      }
+    ],
+    "constraints": [
+      {
+        "columns": [],
+        "expression": "status IN ('pending', 'generated', 'failed')",
+        "name": "ck_credit_notes_status",
+        "type": "CheckConstraint"
+      },
+      {
+        "columns": [
+          "invoice_id"
+        ],
+        "name": null,
+        "on_delete": "RESTRICT",
+        "type": "ForeignKeyConstraint"
+      },
+      {
+        "columns": [
+          "order_id"
+        ],
+        "name": null,
+        "on_delete": "RESTRICT",
+        "type": "ForeignKeyConstraint"
+      },
+      {
+        "columns": [
+          "id"
+        ],
+        "name": null,
+        "type": "PrimaryKeyConstraint"
+      },
+      {
+        "columns": [
+          "credit_note_number"
+        ],
+        "name": "uq_credit_notes_number",
+        "type": "UniqueConstraint"
+      },
+      {
+        "columns": [
+          "refund_reference"
+        ],
+        "name": "uq_credit_notes_refund_reference",
+        "type": "UniqueConstraint"
+      }
+    ],
+    "indexes": [
+      "CREATE INDEX ix_credit_notes_invoice_id ON credit_notes (invoice_id)",
+      "CREATE INDEX ix_credit_notes_user_created ON credit_notes (user_id, created_at)",
+      "CREATE INDEX ix_credit_notes_user_id ON credit_notes (user_id)"
+    ]
+  },
+  "invoices": {
+    "columns": [
+      {
+        "name": "id",
+        "nullable": false,
+        "primary_key": true,
+        "references": [],
+        "type": "UUID"
+      },
+      {
+        "name": "order_id",
+        "nullable": false,
+        "primary_key": false,
+        "references": [
+          "orders.id"
+        ],
+        "type": "UUID"
+      },
+      {
+        "name": "user_id",
+        "nullable": false,
+        "primary_key": false,
+        "references": [],
+        "type": "UUID"
+      },
+      {
+        "name": "invoice_number",
+        "nullable": false,
+        "primary_key": false,
+        "references": [],
+        "type": "VARCHAR(40)"
+      },
+      {
+        "name": "status",
+        "nullable": false,
+        "primary_key": false,
+        "references": [],
+        "type": "VARCHAR(16)"
+      },
+      {
+        "name": "snapshot",
+        "nullable": false,
+        "primary_key": false,
+        "references": [],
+        "type": "JSON"
+      },
+      {
+        "name": "storage_key",
+        "nullable": true,
+        "primary_key": false,
+        "references": [],
+        "type": "VARCHAR(80)"
+      },
+      {
+        "name": "failure_reason",
+        "nullable": true,
+        "primary_key": false,
+        "references": [],
+        "type": "VARCHAR(120)"
+      },
+      {
+        "name": "email_event_id",
+        "nullable": true,
+        "primary_key": false,
+        "references": [],
+        "type": "UUID"
+      },
+      {
+        "name": "created_at",
+        "nullable": false,
+        "primary_key": false,
+        "references": [],
+        "type": "TIMESTAMP WITH TIME ZONE"
+      },
+      {
+        "name": "generated_at",
+        "nullable": true,
+        "primary_key": false,
+        "references": [],
+        "type": "TIMESTAMP WITH TIME ZONE"
+      },
+      {
+        "name": "generation_started_at",
+        "nullable": true,
+        "primary_key": false,
+        "references": [],
+        "type": "TIMESTAMP WITH TIME ZONE"
+      },
+      {
+        "name": "retry_count",
+        "nullable": false,
+        "primary_key": false,
+        "references": [],
+        "type": "INTEGER"
+      },
+      {
+        "name": "last_retry_at",
+        "nullable": true,
+        "primary_key": false,
+        "references": [],
+        "type": "TIMESTAMP WITH TIME ZONE"
+      }
+    ],
+    "constraints": [
+      {
+        "columns": [],
+        "expression": "status IN ('pending', 'generating', 'generated', 'failed')",
+        "name": "ck_invoices_status",
+        "type": "CheckConstraint"
+      },
+      {
+        "columns": [
+          "order_id"
+        ],
+        "name": null,
+        "on_delete": "RESTRICT",
+        "type": "ForeignKeyConstraint"
+      },
+      {
+        "columns": [
+          "id"
+        ],
+        "name": null,
+        "type": "PrimaryKeyConstraint"
+      },
+      {
+        "columns": [
+          "email_event_id"
+        ],
+        "name": null,
+        "type": "UniqueConstraint"
+      },
+      {
+        "columns": [
+          "invoice_number"
+        ],
+        "name": "uq_invoices_invoice_number",
+        "type": "UniqueConstraint"
+      },
+      {
+        "columns": [
+          "order_id"
+        ],
+        "name": "uq_invoices_order_id",
+        "type": "UniqueConstraint"
+      }
+    ],
+    "indexes": [
+      "CREATE INDEX ix_invoices_created_status ON invoices (created_at, status)",
+      "CREATE INDEX ix_invoices_user_id ON invoices (user_id)"
+    ]
+  },
+  "order_items": {
+    "columns": [
+      {
+        "name": "id",
+        "nullable": false,
+        "primary_key": true,
+        "references": [],
+        "type": "UUID"
+      },
+      {
+        "name": "order_id",
+        "nullable": false,
+        "primary_key": false,
+        "references": [
+          "orders.id"
+        ],
+        "type": "UUID"
+      },
+      {
+        "name": "product_id",
+        "nullable": false,
+        "primary_key": false,
+        "references": [],
+        "type": "UUID"
+      },
+      {
+        "name": "product_name",
+        "nullable": false,
+        "primary_key": false,
+        "references": [],
+        "type": "VARCHAR(200)"
+      },
+      {
+        "name": "sku",
+        "nullable": false,
+        "primary_key": false,
+        "references": [],
+        "type": "VARCHAR(64)"
+      },
+      {
+        "name": "image_url",
+        "nullable": true,
+        "primary_key": false,
+        "references": [],
+        "type": "VARCHAR(2048)"
+      },
+      {
+        "name": "unit_price",
+        "nullable": false,
+        "primary_key": false,
+        "references": [],
+        "type": "NUMERIC(10, 2)"
+      },
+      {
+        "name": "quantity",
+        "nullable": false,
+        "primary_key": false,
+        "references": [],
+        "type": "INTEGER"
+      },
+      {
+        "name": "line_subtotal",
+        "nullable": false,
+        "primary_key": false,
+        "references": [],
+        "type": "NUMERIC(12, 2)"
+      }
+    ],
+    "constraints": [
+      {
+        "columns": [],
+        "expression": "quantity > 0",
+        "name": "ck_order_items_quantity",
+        "type": "CheckConstraint"
+      },
+      {
+        "columns": [],
+        "expression": "line_subtotal >= 0",
+        "name": "ck_order_items_subtotal",
+        "type": "CheckConstraint"
+      },
+      {
+        "columns": [],
+        "expression": "unit_price >= 0",
+        "name": "ck_order_items_unit_price",
+        "type": "CheckConstraint"
+      },
+      {
+        "columns": [
+          "order_id"
+        ],
+        "name": null,
+        "on_delete": "CASCADE",
+        "type": "ForeignKeyConstraint"
+      },
+      {
+        "columns": [
+          "id"
+        ],
+        "name": null,
+        "type": "PrimaryKeyConstraint"
+      }
+    ],
+    "indexes": [
+      "CREATE INDEX ix_order_items_order_id ON order_items (order_id)"
+    ]
+  },
+  "order_outbox_events": {
+    "columns": [
+      {
+        "name": "id",
+        "nullable": false,
+        "primary_key": true,
+        "references": [],
+        "type": "UUID"
+      },
+      {
+        "name": "event_key",
+        "nullable": false,
+        "primary_key": false,
+        "references": [],
+        "type": "VARCHAR(128)"
+      },
+      {
+        "name": "event_type",
+        "nullable": false,
+        "primary_key": false,
+        "references": [],
+        "type": "VARCHAR(80)"
+      },
+      {
+        "name": "payload",
+        "nullable": false,
+        "primary_key": false,
+        "references": [],
+        "type": "JSON"
+      },
+      {
+        "name": "attempts",
+        "nullable": false,
+        "primary_key": false,
+        "references": [],
+        "type": "INTEGER"
+      },
+      {
+        "name": "last_error",
+        "nullable": true,
+        "primary_key": false,
+        "references": [],
+        "type": "VARCHAR(500)"
+      },
+      {
+        "name": "published_at",
+        "nullable": true,
+        "primary_key": false,
+        "references": [],
+        "type": "TIMESTAMP WITH TIME ZONE"
+      },
+      {
+        "name": "created_at",
+        "nullable": false,
+        "primary_key": false,
+        "references": [],
+        "type": "TIMESTAMP WITH TIME ZONE"
+      }
+    ],
+    "constraints": [
+      {
+        "columns": [
+          "id"
+        ],
+        "name": null,
+        "type": "PrimaryKeyConstraint"
+      },
+      {
+        "columns": [
+          "event_key"
+        ],
+        "name": null,
+        "type": "UniqueConstraint"
+      }
+    ],
+    "indexes": []
+  },
+  "order_status_events": {
+    "columns": [
+      {
+        "name": "id",
+        "nullable": false,
+        "primary_key": true,
+        "references": [],
+        "type": "UUID"
+      },
+      {
+        "name": "order_id",
+        "nullable": false,
+        "primary_key": false,
+        "references": [
+          "orders.id"
+        ],
+        "type": "UUID"
+      },
+      {
+        "name": "status",
+        "nullable": false,
+        "primary_key": false,
+        "references": [],
+        "type": "VARCHAR(32)"
+      },
+      {
+        "name": "note",
+        "nullable": false,
+        "primary_key": false,
+        "references": [],
+        "type": "VARCHAR(500)"
+      },
+      {
+        "name": "created_at",
+        "nullable": false,
+        "primary_key": false,
+        "references": [],
+        "type": "TIMESTAMP WITH TIME ZONE"
+      }
+    ],
+    "constraints": [
+      {
+        "columns": [
+          "order_id"
+        ],
+        "name": null,
+        "on_delete": "CASCADE",
+        "type": "ForeignKeyConstraint"
+      },
+      {
+        "columns": [
+          "id"
+        ],
+        "name": null,
+        "type": "PrimaryKeyConstraint"
+      }
+    ],
+    "indexes": [
+      "CREATE INDEX ix_order_status_events_order_id ON order_status_events (order_id)"
+    ]
+  },
+  "orders": {
+    "columns": [
+      {
+        "name": "id",
+        "nullable": false,
+        "primary_key": true,
+        "references": [],
+        "type": "UUID"
+      },
+      {
+        "name": "user_id",
+        "nullable": false,
+        "primary_key": false,
+        "references": [],
+        "type": "UUID"
+      },
+      {
+        "name": "address_id",
+        "nullable": false,
+        "primary_key": false,
+        "references": [
+          "shipping_addresses.id"
+        ],
+        "type": "UUID"
+      },
+      {
+        "name": "order_number",
+        "nullable": false,
+        "primary_key": false,
+        "references": [],
+        "type": "VARCHAR(32)"
+      },
+      {
+        "name": "idempotency_key",
+        "nullable": false,
+        "primary_key": false,
+        "references": [],
+        "type": "VARCHAR(128)"
+      },
+      {
+        "name": "status",
+        "nullable": false,
+        "primary_key": false,
+        "references": [],
+        "type": "VARCHAR(32)"
+      },
+      {
+        "name": "currency",
+        "nullable": false,
+        "primary_key": false,
+        "references": [],
+        "type": "VARCHAR(3)"
+      },
+      {
+        "name": "subtotal",
+        "nullable": false,
+        "primary_key": false,
+        "references": [],
+        "type": "NUMERIC(12, 2)"
+      },
+      {
+        "name": "coupon_id",
+        "nullable": true,
+        "primary_key": false,
+        "references": [
+          "coupons.id"
+        ],
+        "type": "UUID"
+      },
+      {
+        "name": "coupon_code",
+        "nullable": true,
+        "primary_key": false,
+        "references": [],
+        "type": "VARCHAR(32)"
+      },
+      {
+        "name": "discount_amount",
+        "nullable": false,
+        "primary_key": false,
+        "references": [],
+        "type": "NUMERIC(12, 2)"
+      },
+      {
+        "name": "shipping_address",
+        "nullable": false,
+        "primary_key": false,
+        "references": [],
+        "type": "JSON"
+      },
+      {
+        "name": "reservation_expires_at",
+        "nullable": false,
+        "primary_key": false,
+        "references": [],
+        "type": "TIMESTAMP WITH TIME ZONE"
+      },
+      {
+        "name": "failure_reason",
+        "nullable": true,
+        "primary_key": false,
+        "references": [],
+        "type": "VARCHAR(500)"
+      },
+      {
+        "name": "payment_reference",
+        "nullable": true,
+        "primary_key": false,
+        "references": [],
+        "type": "VARCHAR(64)"
+      },
+      {
+        "name": "created_at",
+        "nullable": false,
+        "primary_key": false,
+        "references": [],
+        "type": "TIMESTAMP WITH TIME ZONE"
+      },
+      {
+        "name": "updated_at",
+        "nullable": false,
+        "primary_key": false,
+        "references": [],
+        "type": "TIMESTAMP WITH TIME ZONE"
+      }
+    ],
+    "constraints": [
+      {
+        "columns": [],
+        "expression": "status IN ('reservation_pending', 'pending_payment', 'cancellation_pending', 'expiry_pending', 'cancelled', 'expired', 'reservation_failed', 'paid')",
+        "name": "ck_orders_status",
+        "type": "CheckConstraint"
+      },
+      {
+        "columns": [],
+        "expression": "subtotal >= 0",
+        "name": "ck_orders_subtotal_nonnegative",
+        "type": "CheckConstraint"
+      },
+      {
+        "columns": [
+          "address_id"
+        ],
+        "name": null,
+        "on_delete": "RESTRICT",
+        "type": "ForeignKeyConstraint"
+      },
+      {
+        "columns": [
+          "coupon_id"
+        ],
+        "name": null,
+        "type": "ForeignKeyConstraint"
+      },
+      {
+        "columns": [
+          "id"
+        ],
+        "name": null,
+        "type": "PrimaryKeyConstraint"
+      },
+      {
+        "columns": [
+          "order_number"
+        ],
+        "name": "uq_orders_order_number",
+        "type": "UniqueConstraint"
+      },
+      {
+        "columns": [
+          "payment_reference"
+        ],
+        "name": "uq_orders_payment_reference",
+        "type": "UniqueConstraint"
+      },
+      {
+        "columns": [
+          "user_id",
+          "idempotency_key"
+        ],
+        "name": "uq_orders_user_idempotency_key",
+        "type": "UniqueConstraint"
+      }
+    ],
+    "indexes": [
+      "CREATE INDEX ix_orders_coupon_customer ON orders (coupon_id, user_id)",
+      "CREATE INDEX ix_orders_created_status ON orders (created_at, status)",
+      "CREATE INDEX ix_orders_user_id ON orders (user_id)"
+    ]
+  },
+  "shipping_addresses": {
+    "columns": [
+      {
+        "name": "id",
+        "nullable": false,
+        "primary_key": true,
+        "references": [],
+        "type": "UUID"
+      },
+      {
+        "name": "user_id",
+        "nullable": false,
+        "primary_key": false,
+        "references": [],
+        "type": "UUID"
+      },
+      {
+        "name": "recipient_name",
+        "nullable": false,
+        "primary_key": false,
+        "references": [],
+        "type": "VARCHAR(160)"
+      },
+      {
+        "name": "phone",
+        "nullable": false,
+        "primary_key": false,
+        "references": [],
+        "type": "VARCHAR(32)"
+      },
+      {
+        "name": "address_line1",
+        "nullable": false,
+        "primary_key": false,
+        "references": [],
+        "type": "VARCHAR(250)"
+      },
+      {
+        "name": "address_line2",
+        "nullable": true,
+        "primary_key": false,
+        "references": [],
+        "type": "VARCHAR(250)"
+      },
+      {
+        "name": "city",
+        "nullable": false,
+        "primary_key": false,
+        "references": [],
+        "type": "VARCHAR(120)"
+      },
+      {
+        "name": "state",
+        "nullable": false,
+        "primary_key": false,
+        "references": [],
+        "type": "VARCHAR(120)"
+      },
+      {
+        "name": "postal_code",
+        "nullable": false,
+        "primary_key": false,
+        "references": [],
+        "type": "VARCHAR(16)"
+      },
+      {
+        "name": "country",
+        "nullable": false,
+        "primary_key": false,
+        "references": [],
+        "type": "VARCHAR(100)"
+      },
+      {
+        "name": "is_default",
+        "nullable": false,
+        "primary_key": false,
+        "references": [],
+        "type": "BOOLEAN"
+      },
+      {
+        "name": "deleted_at",
+        "nullable": true,
+        "primary_key": false,
+        "references": [],
+        "type": "TIMESTAMP WITH TIME ZONE"
+      },
+      {
+        "name": "created_at",
+        "nullable": false,
+        "primary_key": false,
+        "references": [],
+        "type": "TIMESTAMP WITH TIME ZONE"
+      },
+      {
+        "name": "updated_at",
+        "nullable": false,
+        "primary_key": false,
+        "references": [],
+        "type": "TIMESTAMP WITH TIME ZONE"
+      }
+    ],
+    "constraints": [
+      {
+        "columns": [
+          "id"
+        ],
+        "name": null,
+        "type": "PrimaryKeyConstraint"
+      }
+    ],
+    "indexes": [
+      "CREATE INDEX ix_shipping_addresses_user_id ON shipping_addresses (user_id)"
+    ]
+  }
+}

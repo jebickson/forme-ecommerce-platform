@@ -19,7 +19,7 @@ from app.email import (
     build_email_content,
 )
 from app.models import EmailDelivery, Notification
-import httpx
+from shop_resilience import ResilientClient
 from app.schemas import (
     BACK_IN_STOCK_EVENT,
     DomainEvent,
@@ -63,7 +63,7 @@ class NotificationService:
             if document_id is None:
                 raise ValueError("Invoice email event has no document reference.")
             document_path = ("invoices" if event.invoice_id else "credit-notes")
-            async with httpx.AsyncClient(timeout=10) as client:
+            async with ResilientClient(dependency="order-service", timeout=6) as client:
                 response = await client.get(
                     f"{settings.order_service_url.rstrip('/')}/internal/{document_path}/{document_id}/pdf",
                     headers={"X-Invoice-Service-Token": settings.invoice_service_token.get_secret_value()},

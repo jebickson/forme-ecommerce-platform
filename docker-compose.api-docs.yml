@@ -1,0 +1,25 @@
+# Optional developer reference. Keep services on their loopback Compose bindings.
+x-api-docs: &api-docs
+  environment:
+    SHOP_API_DOCS_ENABLED: "1"
+    SHOP_API_DOCS_PASSWORD: "${SHOP_API_DOCS_PASSWORD:?Set a dedicated developer documentation password}"
+  volumes:
+    - ./.local-backups/api-docs-assets:/api-docs-assets:ro
+
+services:
+  user-service:
+    <<: *api-docs
+  product-service:
+    <<: *api-docs
+  cart-service:
+    <<: *api-docs
+  order-service:
+    <<: *api-docs
+  payment-service:
+    <<: *api-docs
+  delivery-service:
+    <<: *api-docs
+  notification-service:
+    <<: *api-docs
+  support-service:
+    <<: *api-docs

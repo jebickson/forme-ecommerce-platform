@@ -1,0 +1,9 @@
+apiVersion: 1
+datasources:
+  - name: Isolated load Prometheus
+    uid: isolated-load
+    type: prometheus
+    access: proxy
+    url: http://load-prometheus:9090
+    isDefault: true
+    editable: false

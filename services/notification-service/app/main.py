@@ -3,6 +3,9 @@ import logging
 from contextlib import asynccontextmanager, suppress
 from typing import Annotated
 
+from shop_api_docs import install_documentation
+from shop_resilience import liveness, metrics_lines
+
 from fastapi import Depends, FastAPI, HTTPException, Response, status
 from prometheus_client import CONTENT_TYPE_LATEST, generate_latest
 from sqlalchemy import text
@@ -66,6 +69,7 @@ app = FastAPI(
     ),
     version="1.0.0",
     lifespan=lifespan,
+    docs_url=None, redoc_url=None, openapi_url=None,
 )
 app.include_router(router)
 app.include_router(admin_router)
@@ -73,7 +77,12 @@ app.include_router(admin_router)
 
 @app.get("/metrics", include_in_schema=False)
 async def metrics() -> Response:
-    return Response(generate_latest(), headers={"Content-Type": CONTENT_TYPE_LATEST})
+    body = generate_latest() + ("\n".join(metrics_lines()) + "\n").encode()
+    return Response(body, headers={"Content-Type": CONTENT_TYPE_LATEST})
+
+
+app.add_api_route("/livez", liveness, methods=["GET"], include_in_schema=False)
+install_documentation(app)
 
 
 @app.get("/health", tags=["Health"])

@@ -1,0 +1,9 @@
+global:
+  scrape_interval: 10s
+scrape_configs:
+  - job_name: isolated-load
+    static_configs:
+      - targets: ["locust:9109", "locust-web:9109"]
+  - job_name: isolated-services
+    static_configs:
+      - targets: ["user-service:8001", "product-service:8002", "cart-service:8003", "order-service:8004", "payment-service:8005", "delivery-service:8006", "notification-service:8007", "support-service:8008"]

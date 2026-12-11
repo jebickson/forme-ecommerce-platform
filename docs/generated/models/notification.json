@@ -1,0 +1,302 @@
+{
+  "email_deliveries": {
+    "columns": [
+      {
+        "name": "id",
+        "nullable": false,
+        "primary_key": true,
+        "references": [],
+        "type": "UUID"
+      },
+      {
+        "name": "notification_id",
+        "nullable": false,
+        "primary_key": false,
+        "references": [
+          "notifications.id"
+        ],
+        "type": "UUID"
+      },
+      {
+        "name": "event_id",
+        "nullable": false,
+        "primary_key": false,
+        "references": [],
+        "type": "UUID"
+      },
+      {
+        "name": "user_id",
+        "nullable": false,
+        "primary_key": false,
+        "references": [],
+        "type": "UUID"
+      },
+      {
+        "name": "recipient_email",
+        "nullable": false,
+        "primary_key": false,
+        "references": [],
+        "type": "VARCHAR(320)"
+      },
+      {
+        "name": "recipient_key",
+        "nullable": false,
+        "primary_key": false,
+        "references": [],
+        "type": "VARCHAR(64)"
+      },
+      {
+        "name": "channel",
+        "nullable": false,
+        "primary_key": false,
+        "references": [],
+        "type": "VARCHAR(16)"
+      },
+      {
+        "name": "provider_message_id",
+        "nullable": true,
+        "primary_key": false,
+        "references": [],
+        "type": "VARCHAR(255)"
+      },
+      {
+        "name": "status",
+        "nullable": false,
+        "primary_key": false,
+        "references": [],
+        "type": "VARCHAR(16)"
+      },
+      {
+        "name": "retry_count",
+        "nullable": false,
+        "primary_key": false,
+        "references": [],
+        "type": "INTEGER"
+      },
+      {
+        "name": "next_attempt_at",
+        "nullable": true,
+        "primary_key": false,
+        "references": [],
+        "type": "TIMESTAMP WITH TIME ZONE"
+      },
+      {
+        "name": "lease_expires_at",
+        "nullable": true,
+        "primary_key": false,
+        "references": [],
+        "type": "TIMESTAMP WITH TIME ZONE"
+      },
+      {
+        "name": "payload",
+        "nullable": false,
+        "primary_key": false,
+        "references": [],
+        "type": "JSON"
+      },
+      {
+        "name": "error_details",
+        "nullable": true,
+        "primary_key": false,
+        "references": [],
+        "type": "VARCHAR(200)"
+      },
+      {
+        "name": "created_at",
+        "nullable": false,
+        "primary_key": false,
+        "references": [],
+        "type": "TIMESTAMP WITH TIME ZONE"
+      },
+      {
+        "name": "sent_at",
+        "nullable": true,
+        "primary_key": false,
+        "references": [],
+        "type": "TIMESTAMP WITH TIME ZONE"
+      },
+      {
+        "name": "updated_at",
+        "nullable": false,
+        "primary_key": false,
+        "references": [],
+        "type": "TIMESTAMP WITH TIME ZONE"
+      }
+    ],
+    "constraints": [
+      {
+        "columns": [],
+        "expression": "channel IN ('smtp', 'resend', 'brevo')",
+        "name": "ck_email_deliveries_channel",
+        "type": "CheckConstraint"
+      },
+      {
+        "columns": [],
+        "expression": "status IN ('pending', 'sending', 'accepted', 'retrying', 'failed', 'disabled', 'suppressed')",
+        "name": "ck_email_deliveries_status",
+        "type": "CheckConstraint"
+      },
+      {
+        "columns": [
+          "notification_id"
+        ],
+        "name": null,
+        "on_delete": "CASCADE",
+        "type": "ForeignKeyConstraint"
+      },
+      {
+        "columns": [
+          "id"
+        ],
+        "name": null,
+        "type": "PrimaryKeyConstraint"
+      },
+      {
+        "columns": [
+          "event_id",
+          "recipient_key",
+          "channel"
+        ],
+        "name": "uq_email_deliveries_event_recipient_channel",
+        "type": "UniqueConstraint"
+      }
+    ],
+    "indexes": [
+      "CREATE INDEX ix_email_deliveries_notification_id ON email_deliveries (notification_id)"
+    ]
+  },
+  "notifications": {
+    "columns": [
+      {
+        "name": "id",
+        "nullable": false,
+        "primary_key": true,
+        "references": [],
+        "type": "UUID"
+      },
+      {
+        "name": "event_id",
+        "nullable": false,
+        "primary_key": false,
+        "references": [],
+        "type": "UUID"
+      },
+      {
+        "name": "user_id",
+        "nullable": false,
+        "primary_key": false,
+        "references": [],
+        "type": "UUID"
+      },
+      {
+        "name": "event_type",
+        "nullable": false,
+        "primary_key": false,
+        "references": [],
+        "type": "VARCHAR(80)"
+      },
+      {
+        "name": "title",
+        "nullable": false,
+        "primary_key": false,
+        "references": [],
+        "type": "VARCHAR(160)"
+      },
+      {
+        "name": "message",
+        "nullable": false,
+        "primary_key": false,
+        "references": [],
+        "type": "VARCHAR(1000)"
+      },
+      {
+        "name": "data",
+        "nullable": false,
+        "primary_key": false,
+        "references": [],
+        "type": "JSON"
+      },
+      {
+        "name": "read_at",
+        "nullable": true,
+        "primary_key": false,
+        "references": [],
+        "type": "TIMESTAMP WITH TIME ZONE"
+      },
+      {
+        "name": "email_status",
+        "nullable": false,
+        "primary_key": false,
+        "references": [],
+        "type": "VARCHAR(16)"
+      },
+      {
+        "name": "email_attempts",
+        "nullable": false,
+        "primary_key": false,
+        "references": [],
+        "type": "INTEGER"
+      },
+      {
+        "name": "email_error",
+        "nullable": true,
+        "primary_key": false,
+        "references": [],
+        "type": "VARCHAR(200)"
+      },
+      {
+        "name": "created_at",
+        "nullable": false,
+        "primary_key": false,
+        "references": [],
+        "type": "TIMESTAMP WITH TIME ZONE"
+      }
+    ],
+    "constraints": [
+      {
+        "columns": [],
+        "expression": "email_status IN ('pending', 'sending', 'sent', 'failed', 'disabled')",
+        "name": "ck_notifications_email_status",
+        "type": "CheckConstraint"
+      },
+      {
+        "columns": [
+          "id"
+        ],
+        "name": null,
+        "type": "PrimaryKeyConstraint"
+      },
+      {
+        "columns": [
+          "event_id"
+        ],
+        "name": null,
+        "type": "UniqueConstraint"
+      }
+    ],
+    "indexes": [
+      "CREATE INDEX ix_notifications_user_id ON notifications (user_id)"
+    ]
+  },
+  "security_email_receipts": {
+    "columns": [
+      {
+        "name": "event_id",
+        "nullable": false,
+        "primary_key": true,
+        "references": [],
+        "type": "UUID"
+      }
+    ],
+    "constraints": [
+      {
+        "columns": [
+          "event_id"
+        ],
+        "name": null,
+        "type": "PrimaryKeyConstraint"
+      }
+    ],
+    "indexes": []
+  }
+}

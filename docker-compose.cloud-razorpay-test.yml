@@ -1,0 +1,23 @@
+# Optional. Apply only after approving test-provider traffic for the isolated cloud project.
+services:
+  payment-service:
+    command:
+      - /bin/sh
+      - -ec
+      - |
+        case "$$RAZORPAY_KEY_ID" in
+          rzp_test_ci_fixture|rzp_test_) exit 1 ;;
+          rzp_test_*) ;;
+          *) exit 1 ;;
+        esac
+        test -n "$$RAZORPAY_KEY_SECRET"
+        alembic current --check-heads
+        exec uvicorn app.main:app --host 0.0.0.0 --port 8005
+    networks: [default, razorpay_test_egress]
+    environment:
+      PYTHONPATH: /app
+      RAZORPAY_KEY_ID: "${CLOUD_RAZORPAY_TEST_KEY_ID:?Use an explicit Razorpay Test Mode key}"
+      RAZORPAY_KEY_SECRET: "${CLOUD_RAZORPAY_TEST_KEY_SECRET:?Set the matching Test Mode secret}"
+      RAZORPAY_WEBHOOK_SECRET: "${CLOUD_RAZORPAY_TEST_WEBHOOK_SECRET:-}"
+networks:
+  razorpay_test_egress: {}
