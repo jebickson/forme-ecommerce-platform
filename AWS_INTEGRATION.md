@@ -1,5 +1,7 @@
 # Integrate the existing JebicksonShop EC2 deployment
 
+For reviewed application updates after the existing cloud configuration is in place, see [Approved EC2 deployments](EC2_CICD.md).
+
 Target project `shop-cloud-jebickson`. Storefront `https://3-26-206-124.sslip.io`. Run the Ubuntu commands from the same repository directory and under the same Docker account used by the current deployment. Apply these files through your approved source-transfer process before running the commands below. Keep the same Compose project and its existing state directory. The integration procedure uses the current volumes and does not provision AWS resources.
 
 ## Diagnosis

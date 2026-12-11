@@ -9,7 +9,7 @@ export const metadata: Metadata = { title: "Sign in" };
 export default function LoginPage() {
   return (
     <AuthShell
-      description="Sign in to see your details and keep your everyday favourites close."
+      description="Sign in to manage orders, saved addresses and your wishlist."
       eyebrow="Welcome back"
       footer={
         <>
@@ -19,7 +19,7 @@ export default function LoginPage() {
           </Link>
         </>
       }
-      title="Good to see you."
+      title="Sign in"
     >
       <LoginForm />
     </AuthShell>

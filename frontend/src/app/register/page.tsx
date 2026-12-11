@@ -9,7 +9,7 @@ export const metadata: Metadata = { title: "Create an account" };
 export default function RegisterPage() {
   return (
     <AuthShell
-      description="A few details, and your own little corner of JebicksonShop is ready."
+      description="Create an account to save products, check out and track orders."
       eyebrow="Make yourself at home"
       footer={
         <>
@@ -19,7 +19,7 @@ export default function RegisterPage() {
           </Link>
         </>
       }
-      title="Create your account."
+      title="Create your account"
     >
       <RegisterForm />
     </AuthShell>

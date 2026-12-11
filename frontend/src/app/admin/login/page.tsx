@@ -9,6 +9,7 @@ export const metadata: Metadata = { title: "Admin sign-in" };
 export default function AdminLoginPage() {
   return (
     <AuthShell
+      admin
       description="Use your authorized JebicksonShop account to open the administration dashboard."
       eyebrow="JebicksonShop administration"
       title="Admin sign-in"

@@ -10,9 +10,9 @@ on:
   workflow_dispatch:
     inputs:
       verification:
-        description: Checks only, or isolated full-stack verification
+        description: Checks, isolated full-stack verification, or request an approved EC2 deployment
         type: choice
-        options: [checks, full-stack]
+        options: [checks, full-stack, deploy]
         default: full-stack
 
 permissions:
@@ -20,7 +20,7 @@ permissions:
 
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}-${{ github.event_name }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ vars.SHOP_EC2_DEPLOY_ENABLED != 'true' || github.ref != 'refs/heads/main' || (github.event_name != 'push' && inputs.verification != 'deploy') }}
 
 jobs:
   backend:
@@ -86,6 +86,17 @@ jobs:
         run: |
           npm run lint
           npx --no-install tsc --noEmit
+      - name: Test the EC2 deployer and cloud admission rules
+        run: python3 -m unittest discover -s infrastructure/cloud -p 'test_*.py'
+      - name: Validate the production build for EC2
+        if: vars.SHOP_EC2_DEPLOY_ENABLED == 'true' && github.repository == 'jebickson/forme-ecommerce-platform' && github.ref == 'refs/heads/main' && (github.event_name == 'push' || inputs.verification == 'deploy')
+        working-directory: frontend
+        env:
+          APP_ORIGIN: https://3-26-206-124.sslip.io
+          STRICT_CSP: '1'
+          SHOP_NEXT_STANDALONE: '1'
+          SHOP_NEXT_CONTAINER_BUILD: '1'
+        run: npm run build
       - name: Install Chromium for full-stack verification
         if: github.event_name == 'workflow_dispatch' && inputs.verification == 'full-stack'
         working-directory: frontend
@@ -136,3 +147,10 @@ jobs:
   full-security:
     if: ${{ github.event_name == 'workflow_dispatch' && inputs.verification == 'full-stack' && (!github.event.repository.private || vars.SHOP_ALLOW_PRIVATE_CI == 'true') }}
     uses: ./.github/workflows/security.yml
+
+  ec2-deployment:
+    needs: [backend, integration]
+    if: vars.SHOP_EC2_DEPLOY_ENABLED == 'true' && github.repository == 'jebickson/forme-ecommerce-platform' && github.ref == 'refs/heads/main' && (github.event_name == 'push' || inputs.verification == 'deploy') && needs.backend.result == 'success' && needs.integration.result == 'success'
+    permissions:
+      id-token: write
+    uses: ./.github/workflows/ec2-deploy.yml

@@ -41,7 +41,7 @@ export function LoginForm({ admin = false }: { admin?: boolean }) {
         window.location.replace("/admin");
       } else {
         const next = new URLSearchParams(window.location.search).get("next");
-        router.replace(next && /^(?:\/wishlist|\/products(?:\/[a-z0-9-]+)?|\/categories(?:\/[a-z0-9-]+)?|\/)$/i.test(next) ? next : "/account");
+        router.replace(next && /^(?:\/checkout|\/orders|\/wishlist|\/products(?:\/[a-z0-9-]+)?|\/categories(?:\/[a-z0-9-]+)?|\/)$/i.test(next) ? next : "/account");
       }
     } catch (error) {
       if (error instanceof ApiError && error.message === "Authenticator or recovery code required.") setNeedsCode(true);
@@ -107,9 +107,6 @@ export function LoginForm({ admin = false }: { admin?: boolean }) {
         {isSubmitting ? <LoaderCircle className="size-4 animate-spin" /> : null}
         {isSubmitting ? "Signing you in…" : "Sign in"}
       </Button>
-      <p className="text-center text-xs leading-5 text-muted-foreground">
-        Your password is sent only to our authentication service over the local server proxy.
-      </p>
     </form>
   );
 }

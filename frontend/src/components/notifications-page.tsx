@@ -157,25 +157,14 @@ export function NotificationsPage() {
 
   const notifications = notificationsQuery.data.items;
   return (
-    <div className="page-container max-w-4xl py-10 sm:py-14">
-      <div className="mb-8 flex flex-wrap items-end justify-between gap-5">
+    <div className="page-container max-w-4xl py-6 sm:py-8">
         <SectionHeading
-          description="Thoughtful updates about your account, orders and deliveries."
-          eyebrow="Your account"
+          description={`${notificationsQuery.data.unread_count} unread · Account, order and support updates`}
           title="Notifications"
+          action={notificationsQuery.data.unread_count > 0 ? (
+            <Button className="h-10 rounded-md" disabled={markAllRead.isPending} onClick={() => markAllRead.mutate()} variant="outline"><CheckCheck className="size-4" /> Mark all read</Button>
+          ) : undefined}
         />
-        {notificationsQuery.data.unread_count > 0 && (
-          <Button
-            className="rounded-full"
-            disabled={markAllRead.isPending}
-            onClick={() => markAllRead.mutate()}
-            variant="outline"
-          >
-            <CheckCheck className="size-4" />
-            Mark all read
-          </Button>
-        )}
-      </div>
 
       {notifications.length === 0 ? (
         <EmptyState
@@ -205,7 +194,7 @@ export function NotificationsPage() {
             const destination = supportHref ?? inventoryHref ?? productHref ?? (typeof orderId === "string" ? `/orders/${encodeURIComponent(orderId)}` : null);
             return (
               <article
-                className={`rounded-[22px] border p-5 transition sm:p-6 ${
+                className={`rounded-lg border p-4 transition sm:p-5 ${
                   notification.read_at
                     ? "border-border bg-card"
                     : "border-primary/25 bg-accent/35"

@@ -7,6 +7,7 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { ProductCard } from "@/components/product-card";
+import { SectionHeading } from "@/components/section-heading";
 import { Button } from "@/components/ui/button";
 import { ApiError, apiFetch } from "@/lib/api";
 import { useCart } from "@/lib/use-cart";
@@ -49,16 +50,16 @@ function SavedProduct({ id }: { id: string }) {
   }
 
   return (
-    <div className="space-y-3">
+    <div className="min-w-0 space-y-2">
       {product.isPending ? <p role="status">Loading product…</p> :
         product.isError ? <Button variant="outline" onClick={() => void product.refetch()}>Retry product</Button> :
         product.data ? <ProductCard product={product.data} showActions={false} /> :
         <p className="rounded-2xl bg-muted p-5">This product is no longer available.</p>}
       <div className="flex flex-wrap gap-2">
-        <Button disabled={busy || !product.data || product.data.stock_quantity <= 0} onClick={() => void update(true)}>
+        <Button className="h-10" disabled={busy || !product.data || product.data.stock_quantity <= 0} onClick={() => void update(true)}>
           {busy ? "Updating…" : product.data?.stock_quantity === 0 ? "Out of stock" : "Move to bag"}
         </Button>
-        <Button variant="ghost" disabled={busy} onClick={() => void update(false)}>Remove</Button>
+        <Button className="h-10" variant="ghost" disabled={busy} onClick={() => void update(false)}>Remove</Button>
       </div>
     </div>
   );
@@ -71,19 +72,19 @@ export function WishlistScreen() {
     if (user.isSuccess && user.data === null) router.replace("/login?next=%2Fwishlist");
   }, [router, user.data, user.isSuccess]);
   return (
-    <section className="mx-auto max-w-7xl px-5 py-16 sm:px-8">
-      <h1 className="font-heading text-5xl tracking-tight">Your wishlist</h1>
+    <section className="page-container py-6 sm:py-8">
+      <SectionHeading title="Your wishlist" description="Saved products are linked to your account." />
       {user.isPending || (user.data && query.isPending) ? <p className="mt-6" role="status">Loading wishlist…</p> :
         !user.data ? <Link className="mt-6 inline-block text-primary underline" href="/login?next=%2Fwishlist">Sign in to view your wishlist</Link> :
         query.isError && !ids ? <Button className="mt-6" variant="outline" onClick={() => void query.refetch()}>Retry wishlist</Button> :
-        ids?.length ? <div className="mt-8 grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
+        ids?.length ? <div className="product-grid columns-4">
           {ids.map((id) => <SavedProduct id={id} key={id} />)}
         </div> :
-        <div className="mt-8 flex flex-col items-center gap-5 rounded-3xl bg-muted/50 px-6 py-20 text-center">
+        <div className="market-panel flex flex-col items-center gap-3 px-5 py-12 text-center">
           <Heart aria-hidden="true" className="size-12 text-primary" strokeWidth={1.25} />
-          <h2 className="font-heading text-3xl">A place for your favorites</h2>
-          <p className="text-muted-foreground">Tap the heart on pieces you love to save them here.</p>
-          <Link href="/products" className="rounded-full bg-primary px-5 py-3 text-primary-foreground">Explore the collection</Link>
+          <h2 className="text-xl font-bold">Your wishlist is empty</h2>
+          <p className="text-sm text-muted-foreground">Tap the heart on a product to save it here.</p>
+          <Link href="/products" className="rounded-md bg-primary px-5 py-3 text-sm font-semibold text-primary-foreground">Browse products</Link>
         </div>}
     </section>
   );

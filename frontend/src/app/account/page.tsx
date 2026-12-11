@@ -6,7 +6,7 @@ import { RecommendationPrivacy } from "@/components/recommendation-privacy";
 
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowRight, Headset, LoaderCircle, LogOut, ShieldCheck, UserRound } from "lucide-react";
+import { ArrowRight, LoaderCircle, LogOut, ShieldCheck, UserRound } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect } from "react";
@@ -113,7 +113,7 @@ export default function AccountPage() {
   }
 
   return (
-    <div className="page-container max-w-4xl py-10 sm:py-14">
+    <div className="page-container max-w-5xl py-6 sm:py-8">
       <SectionHeading
         action={
           <Button
@@ -124,15 +124,16 @@ export default function AccountPage() {
             <LogOut className="size-4" /> Sign out
           </Button>
         }
-        description="Your personal details, kept simple and up to date."
-        eyebrow="Your space"
-        title={`Hello, ${user.first_name}.`}
+        description={`Signed in as ${user.first_name}.`}
+        title="My account"
       />
 
-      <div className="mb-5"><ActiveSessions /></div>
+      <nav aria-label="Account shortcuts" className="mb-4 grid grid-cols-2 gap-2 sm:grid-cols-4">
+        {[["My Orders", "/orders"], ["Wishlist", "/wishlist"], ["Notifications", "/notifications"], ["Support", "/support"]].map(([label, href]) => <Link className="market-panel flex min-h-11 items-center justify-between gap-2 px-3 text-sm font-semibold hover:text-primary" href={href} key={href}>{label}<ArrowRight aria-hidden="true" className="size-4 shrink-0 text-primary" /></Link>)}
+      </nav>
 
       <div className="grid gap-5 md:grid-cols-[0.8fr_1.2fr]">
-        <section className="rounded-[24px] border border-border bg-card p-5 sm:p-6">
+        <section className="market-panel p-4 sm:p-5">
           <div className="flex size-12 items-center justify-center rounded-2xl bg-accent text-primary">
             <UserRound className="size-5" />
           </div>
@@ -146,7 +147,7 @@ export default function AccountPage() {
           </div>
         </section>
 
-        <section className="rounded-[24px] border border-border bg-card p-5 sm:p-6">
+        <section className="market-panel p-4 sm:p-5">
           <h2 className="font-heading text-xl tracking-tight">Personal details</h2>
           <p className="mt-1 text-xs text-muted-foreground">
             Update the name connected to your account.
@@ -187,21 +188,7 @@ export default function AccountPage() {
           </form>
         </section>
       </div>
-      <Link
-        className="mt-5 flex items-center justify-between rounded-[22px] border border-border bg-card p-5 transition hover:border-primary/35 sm:p-6"
-        href="/orders"
-      >
-        <span>
-          <span className="block font-medium">Order history</span>
-          <span className="mt-1 block text-xs text-muted-foreground">
-            View order details, delivery addresses and current status.
-          </span>
-        </span>
-        <ArrowRight className="size-4 text-muted-foreground" />
-      </Link>
-      <Link className="mt-3 flex items-center justify-between rounded-[22px] border border-border bg-card p-5 transition hover:border-primary/35 sm:p-6" href="/support">
-        <span><span className="flex items-center gap-2 font-medium"><Headset className="size-4 text-primary" /> Customer support</span><span className="mt-1 block text-xs text-muted-foreground">View support requests and contact our team.</span></span><ArrowRight className="size-4 text-muted-foreground" />
-      </Link>
+      <div className="mt-4"><ActiveSessions /></div>
       <RecommendationPrivacy />
       <MyReviews userId={user.id} />
     </div>

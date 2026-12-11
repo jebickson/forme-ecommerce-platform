@@ -81,7 +81,7 @@ export function OrderAfterSales({ order }: { order: Order }) {
   }
 
   return (
-    <section id="order-help" className="mb-6 scroll-mt-28 space-y-4 rounded-[24px] border border-border bg-card p-5 sm:p-6" aria-label="Order actions and requests">
+    <section id="order-help" className="market-panel mb-4 scroll-mt-28 space-y-4 p-4 sm:p-5" aria-label="Order actions and requests">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h2 className="font-heading text-xl tracking-tight">Order help</h2>
         <div className="flex flex-wrap gap-2">

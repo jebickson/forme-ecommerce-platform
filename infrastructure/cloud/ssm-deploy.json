@@ -1,0 +1,25 @@
+{
+  "schemaVersion": "2.2",
+  "description": "Deploy an approved JebicksonShop main commit on the managed Ubuntu host",
+  "parameters": {
+    "Commit": {
+      "type": "String",
+      "description": "Exact, verified Git commit",
+      "allowedPattern": "^[0-9a-f]{40}$",
+      "interpolationType": "ENV_VAR"
+    }
+  },
+  "mainSteps": [{
+    "action": "aws:runShellScript",
+    "name": "deploy",
+    "precondition": {"StringEquals": ["platformType", "Linux"]},
+    "inputs": {
+      "timeoutSeconds": "2400",
+      "runCommand": [
+        "set -eu",
+        "test -n \"${SSM_Commit:-}\"",
+        "exec /usr/sbin/runuser -u ubuntu -- /usr/bin/python3 /usr/local/libexec/jebicksonshop-deploy.py \"$SSM_Commit\""
+      ]
+    }
+  }]
+}

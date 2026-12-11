@@ -1,11 +1,11 @@
 "use client";
 
 import { useEffect, useRef } from "react";
-import Link from "next/link";
-import { ArrowRight, Sparkles, X } from "lucide-react";
+import { X } from "lucide-react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { ProductCard } from "@/components/product-card";
+import { ProductRail } from "@/components/product-grid";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { apiFetch, useCurrentUserQueryOptions } from "@/lib/api";
@@ -56,20 +56,14 @@ export function RecommendationShelf({
 
   if (mode === "recently-viewed" && !user.data?.id) return null;
   if (query.isPending) {
-    return <section className="page-container py-12" aria-label="Loading recommendations"><div className="product-grid columns-4">{Array.from({ length: 4 }, (_, index) => <Skeleton className="aspect-[0.88] rounded-[22px]" key={index} />)}</div></section>;
+    return <section className="page-container market-panel market-shelf my-4" aria-label="Loading recommendations"><div className="product-grid columns-4">{Array.from({ length: 4 }, (_, index) => <Skeleton className="aspect-[1.15] rounded-md" key={index} />)}</div></section>;
   }
   if (query.isError || !query.data?.items.length || query.data.disabled) return null;
 
   const heading = title ?? (mode === "recently-viewed" ? "Recently viewed" : mode === "similar" ? "Similar pieces" : user.data?.id ? "Recommended for you" : "Trending now");
   return (
-    <section className="page-container py-12 sm:py-16">
-      <div className="mb-7 flex items-end justify-between gap-4">
-        <div>
-          <p className="eyebrow mb-2 inline-flex items-center gap-1.5"><Sparkles aria-hidden="true" className="size-3.5" /> A thoughtful match</p>
-          <h2 className="font-heading text-3xl tracking-tight sm:text-4xl">{heading}</h2>
-          {description && <p className="mt-2 max-w-xl text-sm text-muted-foreground">{description}</p>}
-        </div>
-        {mode === "recently-viewed" ? (
+    <div className="my-4 sm:my-5">
+      <ProductRail title={heading} href={mode === "home" ? "/products" : undefined} action={mode === "recently-viewed" ? (
           <Button
             className="shrink-0 rounded-full"
             onClick={async () => {
@@ -80,13 +74,12 @@ export function RecommendationShelf({
             }}
             variant="outline"
           ><X className="size-4" /> Clear history</Button>
-        ) : mode === "home" ? (
-          <Button className="shrink-0 rounded-full" nativeButton={false} render={<Link href="/products" />} variant="outline">Explore all <ArrowRight className="size-4" /></Button>
-        ) : null}
-      </div>
-      <div className="product-grid columns-4">
+        ) : null}>
+      {description && <p className="mb-3 text-sm text-muted-foreground">{description}</p>}
+      <div className="market-product-track">
         {query.data.items.slice(0, 8).map((product, index) => <ProductCard key={product.id} product={product} index={index} trackRecommendation={mode !== "recently-viewed"} />)}
       </div>
-    </section>
+      </ProductRail>
+    </div>
   );
 }

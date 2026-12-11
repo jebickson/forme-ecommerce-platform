@@ -130,7 +130,7 @@ export function CheckoutAddresses({
   }
 
   return (
-    <section className="rounded-[24px] border border-border bg-card p-5 sm:p-7" aria-labelledby="shipping-heading">
+    <section className="market-panel p-4 sm:p-5" aria-labelledby="shipping-heading">
       <p className="eyebrow">01 Delivery</p>
       <div className="mt-2 flex flex-wrap items-center justify-between gap-3">
         <h2 className="font-heading text-2xl tracking-tight" id="shipping-heading">Shipping address</h2>

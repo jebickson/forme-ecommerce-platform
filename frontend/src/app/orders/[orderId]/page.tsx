@@ -78,7 +78,7 @@ export default function OrderDetailPage() {
 
   const order = orderQuery.data;
   return (
-    <div className="page-container max-w-4xl py-10 sm:py-14">
+    <div className="page-container max-w-5xl py-6 sm:py-8">
       <Link className="mb-7 inline-flex items-center gap-2 text-sm text-muted-foreground transition hover:text-foreground" href="/orders">
         <ArrowLeft className="size-4" /> All orders
       </Link>
@@ -104,7 +104,7 @@ export default function OrderDetailPage() {
       {order.payment_reference && <ShipmentTracking orderId={order.id} />}
       <OrderAfterSales order={order} />
       <div className="grid gap-5 md:grid-cols-[1fr_0.8fr]">
-        <section className="rounded-[24px] border border-border bg-card p-5 sm:p-6">
+        <section className="market-panel p-4 sm:p-5">
           <div className="flex items-center gap-2">
             <PackageCheck className="size-4 text-primary" />
             <h2 className="font-heading text-xl tracking-tight">Order items</h2>
@@ -138,7 +138,7 @@ export default function OrderDetailPage() {
         </section>
 
         <div className="space-y-5">
-          <section className="rounded-[24px] border border-border bg-card p-5 sm:p-6">
+          <section className="market-panel p-4 sm:p-5">
             <div className="flex items-center gap-2">
               <MapPin className="size-4 text-primary" />
               <h2 className="font-heading text-xl tracking-tight">Delivering to</h2>
@@ -159,7 +159,7 @@ export default function OrderDetailPage() {
               </p>
             </div>
           </section>
-          <section className="rounded-[24px] border border-border bg-card p-5 sm:p-6">
+          <section className="market-panel p-4 sm:p-5">
             <h2 className="font-heading text-xl tracking-tight">Status history</h2>
             <ol className="mt-4 space-y-4">
               {order.status_history.map((event, index) => (
@@ -208,7 +208,7 @@ function ShipmentTracking({ orderId }: { orderId: string }) {
     return (
       <section
         aria-label="Shipment tracking"
-        className="mb-6 rounded-[24px] border border-border bg-card p-5 sm:p-6"
+        className="market-panel mb-4 p-4 sm:p-5"
       >
         <Skeleton className="h-6 w-48" />
         <Skeleton className="mt-4 h-16 w-full" />
@@ -220,7 +220,7 @@ function ShipmentTracking({ orderId }: { orderId: string }) {
     const waitingForShipment =
       shipmentQuery.error instanceof ApiError && shipmentQuery.error.status === 404;
     return (
-      <section className="mb-6 rounded-[24px] border border-border bg-card p-5 sm:p-6">
+      <section className="market-panel mb-4 p-4 sm:p-5">
         <div className="flex items-center gap-2">
           <Truck className="size-4 text-primary" />
           <h2 className="font-heading text-xl tracking-tight">Shipment tracking</h2>
@@ -239,7 +239,7 @@ function ShipmentTracking({ orderId }: { orderId: string }) {
 
 function ShipmentTimeline({ shipment }: { shipment: Shipment }) {
   return (
-    <section className="mb-6 rounded-[24px] border border-border bg-card p-5 sm:p-6">
+    <section className="market-panel mb-4 p-4 sm:p-5">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
         <div>
           <div className="flex items-center gap-2">

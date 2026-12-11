@@ -2,7 +2,7 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { ArrowUpRight, Check, Package2, Plus } from "lucide-react";
+import { Check, Package2, ShoppingCart } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 
@@ -23,6 +23,10 @@ export function ProductCard({ product, index = 0, showActions = true, trackRecom
   const stockStatus = getStockStatus(product);
   const inStock = stockStatus !== "out_of_stock";
   const atLimit = (items.find((line) => line.product.id === product.id)?.quantity ?? 0) >= product.stock_quantity;
+  const original = Number(product.compare_at_price);
+  const current = Number(product.price);
+  const hasDiscount = original > current && current >= 0;
+  const percentOff = hasDiscount ? Math.floor((1 - current / original) * 100) : 0;
   const added = async () => {
     try {
       if (!await addItem(product)) return;
@@ -54,8 +58,8 @@ export function ProductCard({ product, index = 0, showActions = true, trackRecom
   };
 
   return (
-    <article className="group min-w-0">
-      <div className={`product-art art-${index % 4} relative aspect-[0.88] overflow-hidden rounded-[22px]`}>
+    <article className="market-product-card group flex min-w-0 flex-col">
+      <div className={`product-art art-${index % 4} relative aspect-[1.15] overflow-hidden rounded-md`}>
         <Link
           aria-label={`View ${product.name}`}
           className="absolute inset-0 z-10"
@@ -66,7 +70,7 @@ export function ProductCard({ product, index = 0, showActions = true, trackRecom
         {imageUrl && !imageFailed ? (
           <Image
             alt={product.name}
-            className="object-cover transition duration-700 group-hover:scale-[1.045]"
+            className="object-cover transition duration-300 group-hover:scale-[1.035]"
             fill
             onError={() => setImageFailed(true)}
             sizes="(max-width: 640px) 48vw, (max-width: 1024px) 33vw, 25vw"
@@ -82,62 +86,41 @@ export function ProductCard({ product, index = 0, showActions = true, trackRecom
             />
           </div>
         )}
-        <div className="pointer-events-none absolute left-3 top-3 z-20">
+        <div className="pointer-events-none absolute left-1.5 top-2 z-20 sm:left-2">
           <StockBadge product={product} className="shadow-sm backdrop-blur" />
         </div>
-        {showActions && <FavoriteButton id={product.id} name={product.name} className="absolute right-3 top-3 z-20" />}
+        {showActions && <FavoriteButton id={product.id} name={product.name} className="absolute right-1.5 top-1.5 z-20" />}
+      </div>
+      <div className="flex min-w-0 flex-1 flex-col gap-1 px-0.5 pt-2.5">
+        <Link className="line-clamp-2 min-h-9 text-sm font-semibold leading-[1.28] hover:text-primary" href={`/products/${product.id}`} prefetch={false} onClick={trackClick}>
+          {product.name}
+        </Link>
+        <RatingLabel id={product.id} average={product.rating_average} count={product.rating_count} />
+        <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 text-sm font-bold tabular-nums sm:text-base">
+          <span>{formatPrice(product.price)}</span>
+          {hasDiscount && <span className="text-xs font-normal text-muted-foreground line-through">{formatPrice(product.compare_at_price!)}</span>}
+          {percentOff > 0 && <span className="market-positive text-xs font-semibold">{percentOff}% off</span>}
+        </div>
+        <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
+          {inStock ? <><Check aria-hidden="true" className="market-positive size-3.5" />{product.stock_quantity} available</> : "Currently unavailable"}
+        </p>
+      </div>
+      <div className="mt-3">
         {showActions && inStock && (
           <Button
             aria-label={`Add ${product.name} to bag`}
-            className="absolute bottom-3 right-3 z-20 size-10 rounded-full bg-background shadow-md transition duration-300 hover:bg-primary hover:text-primary-foreground sm:translate-y-2 sm:opacity-0 sm:group-hover:translate-y-0 sm:group-hover:opacity-100"
+            className="min-h-10 w-full justify-center rounded-md text-xs font-semibold hover:border-primary hover:text-primary"
             onClick={() => void added()}
             disabled={isAdding || atLimit}
-            size="icon"
-            variant="secondary"
+            size="sm"
+            variant="outline"
           >
-            <Plus aria-hidden="true" />
+            <ShoppingCart aria-hidden="true" className="size-4" /> {atLimit ? "In cart" : "Add to cart"}
           </Button>
         )}
         {showActions && !inStock && (
-          <StockAlertButton className="absolute bottom-3 right-3 z-20 size-10 rounded-full bg-background shadow-md" compact product={product} />
+          <StockAlertButton className="h-10 w-full rounded-md text-xs" product={product} />
         )}
-        <Link
-          aria-label={`See details for ${product.name}`}
-          className="absolute bottom-3 left-3 z-20 inline-flex size-10 items-center justify-center rounded-full bg-background/90 shadow-sm backdrop-blur transition hover:bg-background"
-          href={`/products/${product.id}`}
-          prefetch={false}
-        >
-          <ArrowUpRight aria-hidden="true" className="size-4" />
-        </Link>
-      </div>
-      <div className="flex items-start justify-between gap-3 px-0.5 pt-4">
-        <div className="min-w-0">
-          <Link
-            className="line-clamp-1 text-sm font-medium tracking-[-0.01em] transition-colors hover:text-primary sm:text-base"
-            href={`/products/${product.id}`}
-            prefetch={false}
-            onClick={trackClick}
-          >
-            {product.name}
-          </Link>
-          <p className="mt-1.5 flex items-center gap-1.5 text-xs text-muted-foreground">
-            {inStock ? (
-              <>
-                <Check aria-hidden="true" className="size-3.5 text-primary" />
-                {product.stock_quantity} available
-              </>
-            ) : (
-              "Currently unavailable"
-            )}
-          </p>
-          <RatingLabel id={product.id} average={product.rating_average} count={product.rating_count} />
-        </div>
-        <span className="shrink-0 pt-0.5 text-right text-sm font-semibold tabular-nums">
-          {formatPrice(product.price)}
-          {product.compare_at_price && Number(product.compare_at_price) > Number(product.price) && (
-            <span className="ml-1.5 text-xs font-normal text-muted-foreground line-through">{formatPrice(product.compare_at_price)}</span>
-          )}
-        </span>
       </div>
     </article>
   );

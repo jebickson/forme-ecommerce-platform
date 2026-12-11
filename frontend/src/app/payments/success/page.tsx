@@ -1,14 +1,13 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import { CheckCircle2 } from "lucide-react";
+import { CheckCircle2, Clock3 } from "lucide-react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Suspense } from "react";
 
 import { EmptyState } from "@/components/empty-state";
 import { SectionHeading } from "@/components/section-heading";
-import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { getOrder } from "@/lib/api";
 
@@ -44,9 +43,10 @@ function PaymentSuccessContent() {
 
   const paid = orderQuery.data.status === "paid";
   return (
-    <div className="page-container max-w-3xl py-12 sm:py-16">
-      <div className="mb-5 flex size-12 items-center justify-center rounded-full bg-primary/10 text-primary">
-        <CheckCircle2 className="size-6" />
+    <div className="page-container max-w-3xl py-7 sm:py-10">
+      <div className="market-panel p-5 sm:p-7">
+      <div className={`mb-4 flex size-12 items-center justify-center rounded-lg bg-muted ${paid ? "market-positive" : "text-primary"}`}>
+        {paid ? <CheckCircle2 aria-hidden="true" className="size-6" /> : <Clock3 aria-hidden="true" className="size-6" />}
       </div>
       <SectionHeading
         description={
@@ -57,14 +57,10 @@ function PaymentSuccessContent() {
         eyebrow={paid ? "Payment confirmed" : "Confirmation in progress"}
         title={paid ? "Thank you for your order" : "We’re confirming your payment"}
       />
-      <Button
-        className="rounded-full"
-        nativeButton={false}
-        render={<Link href={`/orders/${encodeURIComponent(orderId)}`} />}
-        variant="outline"
-      >
+      <Link className="inline-flex min-h-10 items-center rounded-md border border-border px-3 text-sm font-semibold text-primary hover:bg-muted" href={`/orders/${encodeURIComponent(orderId)}`}>
         View order details
-      </Button>
+      </Link>
+      </div>
     </div>
   );
 }

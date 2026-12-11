@@ -63,11 +63,11 @@ export default function OrdersPage() {
 
   const orders = ordersQuery.data.items;
   return (
-    <div className="page-container max-w-4xl py-10 sm:py-14">
+    <div className="page-container max-w-5xl py-6 sm:py-8">
       <SectionHeading
         description="A clear record of your orders and their current status."
         eyebrow="Your account"
-        title="Order history"
+        title="My Orders"
       />
       {orders.length === 0 ? (
         <EmptyState
@@ -87,7 +87,7 @@ export default function OrdersPage() {
         <div className="grid gap-3">
           {orders.map((order) => (
             <article
-              className="group flex flex-col gap-4 rounded-[22px] border border-border bg-card p-5 transition hover:border-primary/35 hover:shadow-sm sm:flex-row sm:items-center sm:justify-between sm:p-6"
+              className="market-panel group flex flex-col gap-3 p-4 transition hover:border-primary/35 hover:shadow-sm sm:flex-row sm:items-center sm:justify-between sm:p-5"
               key={order.id}
             >
               <div className="flex items-start gap-4">

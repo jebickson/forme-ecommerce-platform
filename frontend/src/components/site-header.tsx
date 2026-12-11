@@ -2,9 +2,9 @@
 
 import { Menu as AccountMenu } from "@base-ui/react/menu";
 import { useQuery } from "@tanstack/react-query";
-import { ArrowRight, Bell, Menu, Search, ShieldCheck, ShoppingBag, UserRound, X } from "lucide-react";
+import { Bell, ChevronDown, Grid2X2, Heart, House, Package, Search, ShieldCheck, ShoppingCart, UserRound } from "lucide-react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import Image from "next/image";
 
@@ -22,15 +22,8 @@ type AdminSession =
 
 const accountMenuItem = "flex min-h-10 items-center gap-2 rounded-lg px-3 text-sm outline-none data-highlighted:bg-muted";
 
-const navigation = [
-  { label: "Shop all", href: "/products" },
-  { label: "Categories", href: "/categories" },
-  { label: "Our story", href: "/about" },
-];
-
 export function SiteHeader() {
-  const router = useRouter();
-  const [menuOpen, setMenuOpen] = useState(false);
+  const pathname = usePathname();
   const { data: user, isSuccess: hasUser } = useQuery({
     ...useCurrentUserQueryOptions(),
     retry: (count, error) =>
@@ -55,61 +48,25 @@ export function SiteHeader() {
   });
 
   return (
-    <header className="sticky top-0 z-40 border-b border-border/70 bg-background/95 backdrop-blur-xl">
-      <div className="hidden bg-primary px-4 py-2 text-center text-[11px] font-medium tracking-[0.16em] text-primary-foreground sm:block">
-        THOUGHTFUL OBJECTS, MADE TO LAST
-        <span className="mx-2 opacity-50">·</span>
-        EXPLORE THE COLLECTION
-      </div>
-      <div className="page-container max-[379px]:w-[calc(100%_-_1rem)]">
-        <div className="flex h-[76px] items-center justify-between gap-1.5 sm:gap-5">
-          <Button
-            aria-label={menuOpen ? "Close navigation" : "Open navigation"}
-            className="size-8 shrink-0 rounded-full sm:size-10 lg:hidden"
-            onClick={() => setMenuOpen((open) => !open)}
-            size="icon"
-            variant="ghost"
-          >
-            {menuOpen ? <X /> : <Menu />}
-          </Button>
-
+    <>
+    <header className="market-header sticky top-0 z-40 border-b border-border bg-card shadow-sm">
+      <div className="page-container market-header-content">
           <Link
             aria-label="JebicksonShop home"
-            className="font-heading text-[18px] font-semibold tracking-[-0.08em] sm:text-[26px]"
+            className="market-logo whitespace-nowrap text-[21px] font-bold tracking-[-0.08em] text-primary sm:text-[27px]"
             href="/"
           >
-            jebicksonshop<span className="text-primary">.</span>
+            jebicksonshop<span className="market-logo-dot">.</span>
           </Link>
 
-          <nav aria-label="Main navigation" className="hidden items-center gap-8 lg:flex">
-            {navigation.map((item) => (
-              <Link
-                className="text-[13px] font-medium text-muted-foreground transition-colors hover:text-foreground"
-                href={item.href}
-                key={item.href}
-              >
-                {item.label}
-              </Link>
-            ))}
-          </nav>
+          <HeaderSearch className="market-header-search" />
 
-          <HeaderSearch className="hidden w-full max-w-[330px] md:block" />
-
-          <div className="flex shrink-0 items-center sm:gap-1 max-sm:[&>button]:size-8">
-            <Button
-              aria-label="Search products"
-              className="size-10 rounded-full max-[359px]:hidden md:hidden"
-              onClick={() => router.push("/products")}
-              size="icon"
-              variant="ghost"
-            >
-              <Search />
-            </Button>
+          <div className="market-header-actions flex shrink-0 items-center justify-end gap-0.5 sm:gap-1">
             <ThemeToggle />
             {user && (
               <Link
                 aria-label={`Notifications, ${notifications?.unread_count ?? 0} unread`}
-                className="relative inline-flex size-8 items-center justify-center rounded-full transition hover:bg-muted sm:size-10"
+                className="market-nav-icon"
                 href="/notifications"
               >
                 <Bell aria-hidden="true" className="size-[19px]" />
@@ -125,7 +82,7 @@ export function SiteHeader() {
             {showAdminNavigation && (
               <Button
                 aria-label="Admin Dashboard"
-                className="size-8 rounded-full text-primary sm:size-10 xl:w-auto xl:gap-2 xl:px-3"
+                className="size-9 rounded-md text-primary xl:w-auto xl:gap-2 xl:px-3"
                 nativeButton={false}
                 render={<Link href="/admin" />}
                 size="icon"
@@ -135,13 +92,17 @@ export function SiteHeader() {
                 <span className="hidden xl:inline">Admin Dashboard</span>
               </Button>
             )}
+            <Link aria-label="My Orders" className="market-nav-icon hidden! md:inline-flex!" href={user ? "/orders" : "/login?next=%2Forders"}>
+              <Package aria-hidden="true" className="size-[19px]" /><span className="hidden lg:inline">My Orders</span>
+            </Link>
             {user ? (
               <AccountMenu.Root modal={false}>
                 <AccountMenu.Trigger
                   aria-label="Your account"
-                  render={<Button className="size-8 rounded-full sm:size-10" size="icon" variant="ghost" />}
+                  render={<Button className="h-10 min-w-9 gap-1.5 rounded-md px-2" variant="ghost" />}
                 >
                   <UserRound aria-hidden="true" className="size-[19px]" />
+                  <span className="hidden lg:inline">Account</span><ChevronDown aria-hidden="true" className="hidden size-3 md:inline" />
                 </AccountMenu.Trigger>
                 <AccountMenu.Portal>
                   <AccountMenu.Positioner align="end" className="z-50" sideOffset={8}>
@@ -153,6 +114,9 @@ export function SiteHeader() {
                       <AccountMenu.LinkItem className={accountMenuItem} closeOnClick render={<Link href="/wishlist" />}>
                         Wishlist
                       </AccountMenu.LinkItem>
+                      <AccountMenu.LinkItem className={accountMenuItem} closeOnClick render={<Link href="/orders" />}>
+                        My Orders
+                      </AccountMenu.LinkItem>
                       {showAdminNavigation && <AccountMenu.LinkItem className={accountMenuItem} closeOnClick render={<Link href="/admin" />}>
                         <ShieldCheck aria-hidden="true" className="size-4 text-primary" />
                         Admin Dashboard
@@ -163,20 +127,21 @@ export function SiteHeader() {
               </AccountMenu.Root>
             ) : (
               <Link
-                aria-label={user ? "Your account" : "Sign in"}
-                className="inline-flex size-8 items-center justify-center rounded-full transition hover:bg-muted sm:size-10"
-                href={user ? "/account" : "/login"}
+                aria-label="Sign in"
+                className="market-nav-icon market-sign-in"
+                href="/login"
               >
                 <UserRound aria-hidden="true" className="size-[19px]" />
+                <span className="hidden lg:inline">Login</span>
               </Link>
             )}
-            <WishlistNavigation />
+            <div className="hidden md:block"><WishlistNavigation /></div>
             <Link
               aria-label={`Shopping bag, ${itemCount} items`}
-              className="relative inline-flex size-8 items-center justify-center rounded-full transition hover:bg-muted sm:size-10"
+              className="market-nav-icon"
               href="/cart"
             >
-              <ShoppingBag aria-hidden="true" className="size-[19px]" />
+              <ShoppingCart aria-hidden="true" className="size-[19px]" /><span className="hidden lg:inline">Cart</span>
               {itemCount > 0 && (
                 <span className="absolute -right-0.5 -top-0.5 flex size-[18px] items-center justify-center rounded-full bg-primary text-[10px] font-semibold text-primary-foreground">
                   {itemCount > 99 ? "99+" : itemCount}
@@ -184,32 +149,25 @@ export function SiteHeader() {
               )}
             </Link>
           </div>
-        </div>
-
-        {menuOpen && (
-          <div className="border-t border-border py-5 lg:hidden">
-            <HeaderSearch className="relative mb-5 md:hidden" onNavigate={() => setMenuOpen(false)} />
-            <nav aria-label="Mobile navigation" className="grid gap-1">
-              {navigation.map((item) => (
-                <Link
-                  className="flex items-center justify-between rounded-xl px-3 py-3 text-sm font-medium hover:bg-muted"
-                  href={item.href}
-                  key={item.href}
-                  onClick={() => setMenuOpen(false)}
-                >
-                  {item.label}
-                  <ArrowRight className="size-4 text-muted-foreground" />
-                </Link>
-              ))}
-            </nav>
-          </div>
-        )}
       </div>
     </header>
+    {!pathname.startsWith("/admin") && <nav aria-label="Mobile shopping navigation" className="market-bottom-nav">
+      {[
+        { href: "/", label: "Home", icon: House },
+        { href: "/categories", label: "Categories", icon: Grid2X2 },
+        { href: "/wishlist", label: "Wishlist", icon: Heart },
+        { href: "/cart", label: "Cart", icon: ShoppingCart },
+        { href: user ? "/account" : "/login", label: "Account", icon: UserRound },
+      ].map(({ href, label, icon: Icon }) => {
+        const active = pathname === href || (href !== "/" && pathname.startsWith(`${href}/`));
+        return <Link key={label} aria-current={active ? "page" : undefined} className="relative" href={href}><Icon aria-hidden="true" className="size-[19px]" /><span>{label}</span>{label === "Cart" && itemCount > 0 && <span className="market-bottom-count">{itemCount > 99 ? "99+" : itemCount}</span>}</Link>;
+      })}
+    </nav>}
+    </>
   );
 }
 
-function HeaderSearch({ className, onNavigate }: { className?: string; onNavigate?: () => void }) {
+function HeaderSearch({ className }: { className?: string }) {
   const router = useRouter();
   const isClient = useIsClient();
   const [value, setValue] = useState("");
@@ -254,19 +212,17 @@ function HeaderSearch({ className, onNavigate }: { className?: string; onNavigat
     saveSearch(query);
     setFocused(false);
     router.push(`/products?q=${encodeURIComponent(query)}`);
-    onNavigate?.();
   }
   function selectProduct(product: (typeof products)[number]) {
     if (debounced) void apiFetch("/api/search/click", { method: "POST", body: JSON.stringify({ query: debounced, product_id: product.id }) }).catch(() => undefined);
     router.push(`/products/${product.id}`);
     setFocused(false);
-    onNavigate?.();
   }
 
   return (
     <div className={`relative ${className ?? ""}`}>
       <form onSubmit={(event) => { event.preventDefault(); submit(); }} role="search">
-        <Search aria-hidden="true" className="absolute left-3.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+        <button type="submit" aria-label="Submit product search" className="absolute inset-y-0 left-0 grid w-11 place-items-center rounded-l-md text-primary"><Search aria-hidden="true" className="size-5" /></button>
         <input
           aria-activedescendant={active >= 0 ? `${listId}-${active}` : undefined}
           aria-autocomplete="list"
@@ -274,7 +230,8 @@ function HeaderSearch({ className, onNavigate }: { className?: string; onNavigat
           aria-expanded={focused && (debounced.length > 0 || recent.length > 0)}
           role="combobox"
           aria-label="Search products"
-          className={`w-full rounded-full border border-border bg-muted/50 pl-10 pr-4 text-sm outline-none transition focus:border-primary/40 focus:bg-background focus:ring-4 focus:ring-primary/10 ${onNavigate ? "h-11" : "h-10"}`}
+          className="market-search-field h-11 w-full rounded-md border border-transparent bg-muted pl-11 pr-4 text-base outline-none transition focus:border-primary/40 focus:ring-2 focus:ring-primary/15 sm:text-sm"
+          maxLength={200}
           onBlur={() => window.setTimeout(() => setFocused(false), 140)}
           onChange={(event) => { setValue(event.target.value); setActive(-1); }}
           onFocus={() => setFocused(true)}
@@ -284,7 +241,7 @@ function HeaderSearch({ className, onNavigate }: { className?: string; onNavigat
             if (event.key === "Escape") setFocused(false);
             if (event.key === "Enter" && active >= 0 && products[active]) { event.preventDefault(); selectProduct(products[active]); }
           }}
-          placeholder="Search the collection"
+          placeholder="Search products and collections"
           value={value}
         />
       </form>

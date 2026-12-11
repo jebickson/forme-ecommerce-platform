@@ -17,9 +17,8 @@ export function RatingLabel({ id, average, count }: { id: string; average?: numb
   const rating = average ?? summary.data?.average ?? 0;
   const total = count ?? summary.data?.total;
   return total === undefined ? null : (
-    <p className="mt-2 flex items-center gap-1 text-xs text-muted-foreground">
-      <Star aria-hidden="true" className="size-3.5 fill-primary text-primary" />
-      {total ? `${rating.toFixed(1)} / 5 (${total})` : "No reviews yet"}
+    <p className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
+      {total ? <><span aria-label={`${rating.toFixed(1)} out of 5 stars`} className="market-rating">{rating.toFixed(1)} <Star aria-hidden="true" className="size-3 fill-current" /></span><span>({total})</span></> : "No reviews yet"}
     </p>
   );
 }

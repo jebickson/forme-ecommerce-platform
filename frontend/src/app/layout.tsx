@@ -11,16 +11,16 @@ import "./globals.css";
 
 export const metadata: Metadata = {
   title: {
-    default: "JebicksonShop — considered essentials for everyday living",
+    default: "JebicksonShop | Furniture, home & everyday essentials",
     template: "%s — JebicksonShop",
   },
   description:
-    "Shop thoughtful objects, homewares and everyday essentials at JebicksonShop.",
+    "Shop furniture, home décor, lighting, kitchenware and everyday essentials at JebicksonShop.",
   openGraph: {
     type: "website",
     siteName: "JebicksonShop",
     title: "JebicksonShop",
-    description: "Considered homewares and essentials for everyday living.",
+    description: "Shop furniture, home décor and everyday essentials.",
   },
   applicationName: "JebicksonShop",
 };
@@ -33,10 +33,11 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
   }
   return (
     <html lang="en" data-scroll-behavior="smooth" suppressHydrationWarning>
-      <body className="min-h-screen bg-background font-sans text-foreground antialiased">
+      <body className="flex min-h-screen flex-col bg-background font-sans text-foreground antialiased">
         <Providers nonce={nonce}>
+          <a className="market-skip" href="#main-content">Skip to content</a>
           <SiteHeader />
-          <main className="flex-1">{children}</main>
+          <main id="main-content" className="min-w-0 flex-1">{children}</main>
           <SiteFooter />
           <SupportLauncher />
         </Providers>

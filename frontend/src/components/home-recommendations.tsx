@@ -23,7 +23,7 @@ export function HomeRecommendations() {
 
   return <div ref={boundary}>
     {visible && <>
-      <RecommendationShelf mode="home" description="A small edit shaped by what you browse, save and have enjoyed before." />
+      <RecommendationShelf mode="home" />
       <RecommendationShelf mode="recently-viewed" />
     </>}
   </div>;

@@ -1,13 +1,13 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import { ArrowLeft, ArrowRight, RotateCcw, Search } from "lucide-react";
+import { Dialog } from "@base-ui/react/dialog";
+import { ArrowLeft, ArrowRight, RotateCcw, Search, SlidersHorizontal, X } from "lucide-react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useState } from "react";
 import type { FormEvent } from "react";
 
 import { ProductGrid } from "@/components/product-grid";
-import { SectionHeading } from "@/components/section-heading";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -47,7 +47,7 @@ function CatalogExperienceContent() {
   const [rating, setRating] = useState(minRating);
   const [stock, setStock] = useState(availability);
   const [saleOnly, setSaleOnly] = useState(discounted === "true");
-  const [sortBy, setSortBy] = useState(sort);
+  const [filtersOpen, setFiltersOpen] = useState(false);
   const [attributeText, setAttributeText] = useState(attributes.join(", "));
   const [filterError, setFilterError] = useState("");
   const categories = useQuery({
@@ -74,9 +74,10 @@ function CatalogExperienceContent() {
     if (rating) params.set("min_rating", rating);
     if (stock) params.set("availability", stock);
     if (saleOnly) params.set("discounted", "true");
-    if (sortBy !== "relevance") params.set("sort", sortBy);
+    if (sort !== "relevance") params.set("sort", sort);
     for (const item of attributeText.split(",").map((value) => value.trim()).filter(Boolean)) params.append("attribute", item);
     router.push(`/products${params.size ? `?${params}` : ""}`);
+    setFiltersOpen(false);
   }
 
   function goToPage(page: number) {
@@ -113,7 +114,7 @@ function CatalogExperienceContent() {
     enabled: isClient && query.trim().length >= 2 && results.data?.total === 0,
     staleTime: 30_000,
   });
-  const paramsLabel = query ? `Results for “${query}”` : "The whole collection";
+  const paramsLabel = query ? `Results for “${query}”` : "All products";
   const activeChips = [
     query ? ["q", `Search: ${query}`] : null,
     categoryId ? ["category_id", `Category: ${categories.data?.find((item) => item.id === categoryId)?.name ?? "selected"}`] : null,
@@ -126,19 +127,12 @@ function CatalogExperienceContent() {
     ...attributes.map((value) => ["attribute", value]),
   ].filter((item): item is string[] => Boolean(item));
 
-  return (
-    <div className="page-container py-10 sm:py-14">
-      <div className="mb-9 border-b border-border pb-8">
-        <SectionHeading
-          description="Useful forms, natural textures, and little details that feel right at home."
-          eyebrow="JebicksonShop, found"
-          title="Shop the collection"
-        />
+  const filterForm = (
         <form
-          className="grid gap-3 rounded-2xl border border-border bg-card p-3 sm:grid-cols-2 lg:grid-cols-4"
+          className="grid gap-3"
           onSubmit={applyFilters}
         >
-          <label className="relative sm:col-span-2 lg:col-span-1">
+          <label className="relative">
             <span className="sr-only">Search products</span>
             <Search className="absolute left-3.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
             <Input
@@ -167,24 +161,17 @@ function CatalogExperienceContent() {
             )}
           </label>
           <label>
-            <span className="sr-only">Minimum price</span>
-            <Input
-              className="h-11 rounded-xl border-0 bg-muted/55 shadow-none"
-              min="0"
-              onChange={(event) => setMinimum(event.target.value)}
-              placeholder="Min ₹"
-              step="0.01"
-              type="number"
-              value={minimum}
-            />
-          </label>
-          <label>
             <span className="sr-only">Filter by subcategory</span>
             <select className="h-11 w-full rounded-xl border-0 bg-muted/55 px-3 text-sm" onChange={(event) => setSubcategory(event.target.value)} value={subcategory}>
               <option value="">All subcategories</option>
               {categories.data?.filter((item) => item.parent_id).map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
             </select>
           </label>
+          <fieldset className="grid grid-cols-2 gap-2">
+            <legend className="mb-1.5 text-xs font-semibold text-muted-foreground">Price range</legend>
+            <label><span className="sr-only">Minimum price</span><Input className="h-11 rounded-md bg-muted/55" min="0" onChange={(event) => setMinimum(event.target.value)} placeholder="Min ₹" step="0.01" type="number" value={minimum} /></label>
+            <label><span className="sr-only">Maximum price</span><Input className="h-11 rounded-md bg-muted/55" min="0" onChange={(event) => setMaximum(event.target.value)} placeholder="Max ₹" step="0.01" type="number" value={maximum} /></label>
+          </fieldset>
           <label>
             <span className="sr-only">Minimum customer rating</span>
             <select className="h-11 w-full rounded-xl border-0 bg-muted/55 px-3 text-sm" onChange={(event) => setRating(event.target.value)} value={rating}>
@@ -198,12 +185,6 @@ function CatalogExperienceContent() {
               <option value="">Any availability</option><option value="in_stock">In stock ({results.data?.facets?.availability?.in_stock ?? 0})</option><option value="out_of_stock">Out of stock ({results.data?.facets?.availability?.out_of_stock ?? 0})</option>
             </select>
           </label>
-          <label>
-            <span className="sr-only">Sort products</span>
-            <select className="h-11 w-full rounded-xl border-0 bg-muted/55 px-3 text-sm" onChange={(event) => setSortBy(event.target.value)} value={sortBy}>
-              <option value="relevance">Relevance</option><option value="price_asc">Price: low to high</option><option value="price_desc">Price: high to low</option><option value="newest">Newest</option><option value="popularity">Popularity</option><option value="rating">Top rated</option>
-            </select>
-          </label>
           <label className="flex items-center gap-2 px-2 text-sm">
             <input checked={saleOnly} onChange={(event) => setSaleOnly(event.target.checked)} type="checkbox" /> On sale ({results.data?.facets?.discounted ?? 0})
           </label>
@@ -211,31 +192,54 @@ function CatalogExperienceContent() {
             <span className="sr-only">Product attributes, key:value</span>
             <Input className="h-11 rounded-xl border-0 bg-muted/55 shadow-none" onChange={(event) => setAttributeText(event.target.value)} placeholder="Attributes e.g. color:oak" value={attributeText} />
           </label>
-          <label>
-            <span className="sr-only">Maximum price</span>
-            <Input
-              className="h-11 rounded-xl border-0 bg-muted/55 shadow-none"
-              min="0"
-              onChange={(event) => setMaximum(event.target.value)}
-              placeholder="Max ₹"
-              step="0.01"
-              type="number"
-              value={maximum}
-            />
-          </label>
-          <Button className="h-11 rounded-xl px-5" type="submit">
+          <Button className="h-11 rounded-md px-5" type="submit">
             Apply filters
           </Button>
           {filterError && (
-            <p className="text-xs text-destructive sm:col-span-2 lg:col-span-full">
+            <p role="alert" className="text-xs text-destructive">
               {filterError}
             </p>
           )}
         </form>
-      </div>
+  );
 
-      <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
-        <p className="text-sm text-muted-foreground">{paramsLabel}</p>
+  return (
+    <div className="page-container grid items-start gap-4 py-5 sm:py-7 lg:grid-cols-[15rem_minmax(0,1fr)]">
+      <aside aria-label="Product filters" className="market-panel sticky top-21 hidden p-4 lg:block">
+        <h2 className="mb-4 flex items-center gap-2 text-base font-bold"><SlidersHorizontal aria-hidden="true" className="size-4 text-primary" /> Filters</h2>
+        {filterForm}
+      </aside>
+      <div className="min-w-0 space-y-4">
+      <div className="market-panel flex flex-wrap items-center justify-between gap-2 p-3 sm:p-4">
+        <div className="min-w-0 flex-1 basis-full sm:basis-0">
+          <h1 className="text-2xl font-bold tracking-tight break-words">{paramsLabel}</h1>
+          <p aria-live="polite" className="mt-1 text-sm text-muted-foreground">{results.isPending ? "Searching…" : results.isError ? "Results temporarily unavailable" : `${results.data?.total ?? 0} products`}</p>
+        </div>
+        <Dialog.Root open={filtersOpen} onOpenChange={setFiltersOpen}>
+          <Dialog.Trigger render={<Button className="min-h-10 lg:hidden" variant="outline" />}><SlidersHorizontal aria-hidden="true" /> Filters {activeChips.length > 0 && `(${activeChips.length})`}</Dialog.Trigger>
+          <Dialog.Portal>
+            <Dialog.Backdrop className="fixed inset-0 z-50 bg-slate-950/50" />
+            <Dialog.Popup className="fixed inset-y-0 left-0 z-[51] w-[min(92vw,22rem)] overflow-y-auto border-r border-border bg-card p-5 shadow-xl">
+              <div className="mb-5 flex items-center justify-between gap-3">
+                <Dialog.Title className="text-xl font-bold">Product filters</Dialog.Title>
+                <Dialog.Close aria-label="Close product filters" render={<Button className="size-10" size="icon" variant="ghost" />}><X /></Dialog.Close>
+              </div>
+              {filterForm}
+            </Dialog.Popup>
+          </Dialog.Portal>
+        </Dialog.Root>
+        <label className="flex items-center gap-2 text-sm font-medium">
+          <span>Sort by</span>
+          <select aria-label="Sort products" className="min-h-10 min-w-0 rounded-md border border-border bg-card px-2 text-sm" value={sort} onChange={(event) => {
+            const params = new URLSearchParams(searchParams.toString());
+            if (event.target.value === "relevance") params.delete("sort");
+            else params.set("sort", event.target.value);
+            params.delete("offset");
+            router.push(`/products${params.size ? `?${params}` : ""}`);
+          }}>
+            <option value="relevance">Relevance</option><option value="price_asc">Price: low to high</option><option value="price_desc">Price: high to low</option><option value="newest">Newest</option><option value="popularity">Popularity</option><option value="rating">Top rated</option>
+          </select>
+        </label>
         {(query || categoryId || minPrice || maxPrice || subcategoryId || minRating || availability || discounted || sort !== "relevance" || attributes.length > 0) && (
           <Button
             className="h-9 rounded-full text-xs"
@@ -248,7 +252,6 @@ function CatalogExperienceContent() {
               setRating("");
               setStock("");
               setSaleOnly(false);
-              setSortBy("relevance");
               setAttributeText("");
               setFilterError("");
               router.push("/products");
@@ -259,9 +262,6 @@ function CatalogExperienceContent() {
             <RotateCcw className="size-3.5" /> Clear filters
           </Button>
         )}
-        <p aria-live="polite" className="text-sm text-muted-foreground">
-          {results.isPending ? "Searching…" : results.isError ? "Results temporarily unavailable" : `${results.data?.total ?? 0} products`}
-        </p>
       </div>
       {activeChips.length > 0 && <div className="mb-5 flex flex-wrap gap-2">{activeChips.map(([key, label]) => <button className="rounded-full border border-primary/30 bg-primary/5 px-3 py-1.5 text-xs text-foreground hover:bg-primary/10" key={`${key}:${label}`} onClick={() => {
         const params = new URLSearchParams(searchParams.toString());
@@ -309,6 +309,7 @@ function CatalogExperienceContent() {
         pageSize={pageSize}
         query={filters}
       />
+      </div>
     </div>
   );
 }

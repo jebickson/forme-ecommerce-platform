@@ -1,12 +1,11 @@
 "use client";
 
-import { AlertCircle, ArrowLeft } from "lucide-react";
+import { AlertCircle, ArrowLeft, CheckCircle2, Clock3 } from "lucide-react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Suspense } from "react";
 
 import { SectionHeading } from "@/components/section-heading";
-import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 
 function PaymentFailureContent() {
@@ -17,9 +16,11 @@ function PaymentFailureContent() {
   const refunded = status === "refunded";
 
   return (
-    <div className="page-container max-w-3xl py-12 sm:py-16">
-      <div className="mb-5 flex size-12 items-center justify-center rounded-full bg-destructive/10 text-destructive">
-        <AlertCircle className="size-6" />
+    <div className="page-container max-w-3xl py-7 sm:py-10">
+      <div className="market-panel p-5 sm:p-7">
+      <div className={`mb-4 flex size-12 items-center justify-center rounded-lg bg-muted ${refunded ? "market-positive" : refundPending ? "text-primary" : "text-destructive"}`}>
+        {refunded ? <CheckCircle2 aria-hidden="true" className="size-6" /> : refundPending ? <Clock3 aria-hidden="true" className="size-6" /> : <AlertCircle aria-hidden="true" className="size-6" />}
+      </div>
       </div>
       <SectionHeading
         description={
@@ -40,22 +41,13 @@ function PaymentFailureContent() {
       />
       <div className="flex flex-wrap gap-3">
         {orderId && (
-          <Button
-            className="rounded-full"
-            nativeButton={false}
-            render={<Link href={`/orders/${encodeURIComponent(orderId)}`} />}
-          >
+          <Link className="inline-flex min-h-10 items-center gap-2 rounded-md bg-primary px-3 text-sm font-semibold text-primary-foreground hover:bg-primary/90" href={`/orders/${encodeURIComponent(orderId)}`}>
             <ArrowLeft className="size-4" /> Return to order
-          </Button>
+          </Link>
         )}
-        <Button
-          className="rounded-full"
-          nativeButton={false}
-          render={<Link href="/orders" />}
-          variant="outline"
-        >
+        <Link className="inline-flex min-h-10 items-center rounded-md border border-border px-3 text-sm font-semibold text-primary hover:bg-muted" href="/orders">
           Order history
-        </Button>
+        </Link>
       </div>
     </div>
   );

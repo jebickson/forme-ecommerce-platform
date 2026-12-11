@@ -7,7 +7,8 @@ They never receive deployment or provider secrets.
 
 | Workflow | Trigger | Result |
 | --- | --- | --- |
-| Platform CI | Push to main, pull request, manual | Eight pytest jobs and frontend lint/types on ordinary changes. The manual `full-stack` mode adds nine Docker images, the Next.js production build, migrations, Playwright, Locust smoke, Trivy and the reusable Security checks workflow. |
+| Platform CI | Push to main, pull request, manual | Eight pytest jobs and frontend lint/types on ordinary changes. The manual `full-stack` mode adds nine Docker images, the Next.js production build, migrations, Playwright, Locust smoke, Trivy and the reusable Security checks workflow. Eligible `main` runs also validate the production build before approved EC2 deployment. |
+| Approved EC2 deployment | Called by Platform CI after checks | Disabled by default. GitHub environment approval, AWS OIDC and a restricted Systems Manager document. [EC2 deployment runbook](EC2_CICD.md). |
 | Security checks | Push to main, pull request, manual | Gitleaks over Git history, tracked-private-file check, Bandit, pip-audit and npm audit |
 | Prepare or publish release | Manual, default branch | Require a successful manual full-stack run with the image scan executed for the exact commit, then prepare versioned source and release notes. Publication still requires approval. |
 | Deployment rehearsal | Manual, default branch | Start a disposable stack, check health and migrations, back up seven test databases, restore them into separate databases, then run the smoke and browser tests |
@@ -50,8 +51,8 @@ filters can leave required checks pending.
 
 ## Run full verification remotely
 
-This checkout has no release deployment step in Platform CI. After reviewing
-the diff, explicitly publish the workflow changes to the repository. GitHub
+EC2 deployment stays disabled until configured as described in [the EC2 runbook](EC2_CICD.md).
+After reviewing the diff, explicitly publish the workflow changes to the repository. GitHub
 requires the workflow to exist on the default branch before manual dispatch.
 In the browser, open **Actions → Platform CI → Run workflow**, select the
 branch and choose **full-stack**. The **checks** option runs the lower-cost
@@ -158,8 +159,8 @@ version requires recovery of that publication or selection of a new version.
 
 ## Deployment and rollback
 
-There is no public deployment job, remote host, SSH credential or hosting
-dependency. Use the **Deployment rehearsal** workflow to validate the isolated
+Use [the EC2 runbook](EC2_CICD.md) to configure the optional protected deployment.
+Use the **Deployment rehearsal** workflow to validate the isolated
 backup and restore. The rehearsal checks that each restored database is
 readable and has the expected Alembic revision. Main-stack backups and
 restores remain separate because they contain real data.

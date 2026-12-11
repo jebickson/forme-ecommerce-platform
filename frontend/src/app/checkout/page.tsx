@@ -116,7 +116,7 @@ export default function CheckoutPage() {
             <Button
               className="rounded-full"
               nativeButton={false}
-              render={<Link href="/login" />}
+              render={<Link href="/login?next=%2Fcheckout" />}
             >
               Sign in to continue
             </Button>
@@ -151,13 +151,12 @@ export default function CheckoutPage() {
   }
 
   return (
-    <div className="page-container py-10 sm:py-14">
+    <div className="page-container py-6 sm:py-8">
       <SectionHeading
         description="Review your delivery details and order summary before continuing to payment."
-        eyebrow="The final details"
         title="Checkout"
       />
-      <div className="grid gap-8 lg:grid-cols-[1fr_360px] lg:items-start">
+      <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_22rem] lg:items-start">
         <div className="space-y-6">
           <CheckoutAddresses
             addresses={savedAddresses}
@@ -171,9 +170,9 @@ export default function CheckoutPage() {
             selectedId={activeAddress?.id}
           />
           <form className="space-y-6" onSubmit={submitCheckout}>
-            <section className="rounded-[24px] border border-border bg-card p-5 sm:p-7">
+            <section className="market-panel p-4 sm:p-5">
               <p className="eyebrow">02 · Review</p>
-              <h2 className="mt-2 font-heading text-2xl tracking-tight">Your pieces</h2>
+              <h2 className="mt-2 text-lg font-bold">Order items</h2>
               <div className="mt-5 divide-y divide-border">
                 {cart.items.map(({ product, quantity, line_subtotal }) => (
                   <div className="flex items-center justify-between gap-4 py-4 first:pt-0 last:pb-0" key={product.id}>
@@ -192,7 +191,7 @@ export default function CheckoutPage() {
             </section>
 
             <Button
-              className="h-12 w-full rounded-full sm:w-auto sm:px-8"
+              className="h-12 w-full rounded-md sm:w-auto sm:px-8"
               disabled={isSubmitting || addressBusy || !activeAddress || unavailable || couponBlocked}
               type="submit"
             >
@@ -207,8 +206,8 @@ export default function CheckoutPage() {
           </form>
         </div>
 
-        <aside className="rounded-[24px] border border-border bg-card p-5 sm:p-6 lg:sticky lg:top-32">
-          <p className="font-heading text-xl tracking-tight">Order summary</p>
+        <aside className="market-panel p-4 sm:p-5 lg:sticky lg:top-21">
+          <h2 className="text-lg font-bold">Order summary</h2>
           <div className="mt-5 flex justify-between border-b border-border pb-4 text-sm">
             <span className="text-muted-foreground">Subtotal</span>
             <span className="font-semibold tabular-nums">{formatPrice(cart.subtotal)}</span>

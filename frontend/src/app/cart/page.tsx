@@ -46,15 +46,14 @@ export default function CartPage() {
   }
 
   return (
-    <div className="page-container py-10 sm:py-14">
+    <div className="page-container py-6 sm:py-8">
       <SectionHeading
         description={
           cart.isAuthenticated
-            ? "Your bag is synced to your account, with prices and availability checked against the catalogue."
-            : "A local bag for your saved pieces. Sign in to sync it with your account."
+            ? "Review product availability, quantities and coupons before checkout."
+            : "Your items are saved on this device. Sign in to continue to checkout."
         }
-        eyebrow="Your edit"
-        title="Shopping bag"
+        title="Shopping cart"
       />
       {cart.isPending ? (
         <div className="grid gap-4">
@@ -84,18 +83,18 @@ export default function CartPage() {
               nativeButton={false}
               render={<Link href="/products" />}
             >
-                Find something thoughtful
+                Browse products
             </Button>
           }
-          description="When something feels just right, you can keep it here while you browse."
-          title="Your bag is taking a breather"
+          description="Add products to your cart to start an order."
+          title="Your cart is empty"
         />
       ) : (
-        <div className="grid gap-8 lg:grid-cols-[1fr_360px] lg:items-start">
-          <div className="overflow-hidden rounded-[24px] border border-border bg-card">
+        <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_22rem] lg:items-start">
+          <div className="market-panel min-w-0 overflow-hidden">
             {cart.items.map(({ product, quantity, line_subtotal, is_available }, index) => (
               <article
-                className="grid grid-cols-[84px_1fr_auto] gap-4 border-b border-border p-4 last:border-b-0 sm:grid-cols-[112px_1fr_auto] sm:gap-5 sm:p-5"
+                className="grid grid-cols-[60px_minmax(0,1fr)_auto] gap-2 border-b border-border p-3 last:border-b-0 sm:grid-cols-[104px_minmax(0,1fr)_auto] sm:gap-4 sm:p-4"
                 key={product.id}
               >
                 <Link
@@ -137,7 +136,7 @@ export default function CartPage() {
                   <div className="mt-3 flex items-center gap-1">
                     <Button
                       aria-label={`Decrease ${product.name} quantity`}
-                      className="size-8 rounded-full"
+                      className="size-9 rounded-md"
                       disabled={
                         quantity <= 1 ||
                         !is_available ||
@@ -163,7 +162,7 @@ export default function CartPage() {
                     <span className="min-w-8 text-center text-sm tabular-nums">{quantity}</span>
                     <Button
                       aria-label={`Increase ${product.name} quantity`}
-                      className="size-8 rounded-full"
+                      className="size-9 rounded-md"
                       disabled={
                         !is_available ||
                         quantity >= product.stock_quantity ||
@@ -204,8 +203,8 @@ export default function CartPage() {
             ))}
           </div>
 
-          <aside className="rounded-[24px] border border-border bg-card p-5 sm:p-6">
-            <p className="font-heading text-xl tracking-tight">A little summary</p>
+          <aside className="market-panel p-4 sm:p-5 lg:sticky lg:top-21">
+            <h2 className="text-lg font-bold">Price details</h2>
             <div className="mt-5 flex justify-between border-b border-border pb-4 text-sm">
               <span className="text-muted-foreground">Subtotal</span>
               <span className="font-semibold tabular-nums">
@@ -214,7 +213,7 @@ export default function CartPage() {
             </div>
             <CouponEntry subtotal={cart.subtotal} coupon={coupon} />
             <p className="mt-4 text-xs leading-5 text-muted-foreground">
-              Taxes and delivery aren’t calculated here. No order or payment will be submitted.
+              This subtotal excludes any further delivery or tax calculations.
             </p>
             {cart.isAuthenticated ? (
               <Button
@@ -229,7 +228,7 @@ export default function CartPage() {
               <Button
                 className="mt-5 h-12 w-full rounded-full"
                 nativeButton={false}
-                render={<Link href="/login" />}
+                render={<Link href="/login?next=%2Fcheckout" />}
               >
                 Sign in to checkout
               </Button>
@@ -238,7 +237,7 @@ export default function CartPage() {
               className="mt-5 flex items-center justify-center gap-2 text-sm font-medium text-muted-foreground transition hover:text-foreground"
               href="/products"
             >
-              <ArrowLeft className="size-4" /> Keep looking around
+              <ArrowLeft className="size-4" /> Continue shopping
             </Link>
             <div className="mt-6 rounded-2xl bg-muted/55 p-4">
               <p className="text-xs font-medium">
@@ -246,8 +245,8 @@ export default function CartPage() {
               </p>
               <p className="mt-1 text-[11px] leading-5 text-muted-foreground">
                 {cart.isAuthenticated
-                    ? "Payment is not available yet. Orders are created as pending payment."
-                    : "Sign in to sync your bag and place an order. Payment is not available yet."}
+                    ? "Review your order at checkout before submitting payment."
+                    : "Sign in to sync your cart and place an order."}
               </p>
             </div>
           </aside>

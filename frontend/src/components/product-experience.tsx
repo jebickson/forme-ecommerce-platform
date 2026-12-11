@@ -2,8 +2,9 @@
 
 import Image from "next/image";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
-import { ArrowLeft, Check, Package2, Plus, ShieldCheck } from "lucide-react";
+import { ArrowLeft, Package2, ShoppingCart, Truck, Zap } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 
@@ -19,10 +20,12 @@ import { productImageSrc } from "@/lib/product-image";
 import type { Category, Product } from "@/lib/types";
 import { FavoriteButton } from "@/components/wishlist-controls";
 import { ProductReviews } from "@/components/reviews";
+import { RatingLabel } from "@/components/rating-label";
 import { useCart } from "@/lib/use-cart";
 import { useIsClient } from "@/lib/use-is-client";
 
 export function ProductExperience({ productId }: { productId: string }) {
+  const router = useRouter();
   const isClient = useIsClient();
   const product = useQuery({
     queryKey: ["product", productId],
@@ -95,10 +98,11 @@ export function ProductExperience({ productId }: { productId: string }) {
   const inStock = getStockStatus(item) !== "out_of_stock";
   const inBag = items.find((line) => line.product.id === item.id)?.quantity ?? 0;
   const atLimit = inBag >= item.stock_quantity;
-  const addToBag = async () => {
+  const addToBag = async (checkout = false) => {
     try {
-      if (!await addItem(item)) return;
-      toast.success(`${item.name} added to your bag.`);
+      if ((!checkout || inBag === 0) && !await addItem(item)) return;
+      if (checkout) router.push("/checkout");
+      else toast.success(`${item.name} added to your bag.`);
     } catch (error) {
       toast.error(
         error instanceof ApiError
@@ -110,20 +114,20 @@ export function ProductExperience({ productId }: { productId: string }) {
 
   return (
     <>
-      <div className="page-container py-8 sm:py-12">
+      <div className="page-container py-5 sm:py-7">
         <Link
-          className="mb-6 inline-flex items-center gap-2 text-xs font-medium text-muted-foreground transition hover:text-foreground"
+          className="mb-3 inline-flex min-h-9 items-center gap-2 text-sm font-medium text-muted-foreground transition hover:text-primary"
           href="/products"
         >
-          <ArrowLeft className="size-4" /> Back to the collection
+          <ArrowLeft className="size-4" /> All products
         </Link>
-        <div className="grid gap-8 lg:grid-cols-[1.05fr_0.95fr] lg:gap-16">
-          <div>
-            <div className={`product-art art-${item.id.charCodeAt(0) % 4} relative aspect-[0.94] overflow-hidden rounded-[28px]`}>
+        <div className="market-panel grid items-start gap-5 p-3 sm:p-5 md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] lg:gap-8 lg:p-6">
+          <div className="min-w-0">
+            <div className={`product-art art-${item.id.charCodeAt(0) % 4} relative aspect-[1.15] overflow-hidden rounded-lg`}>
               {imageUrl && !imageFailed ? (
                 <Image
                   alt={item.name}
-                  className="object-cover"
+                  className="object-contain"
                   fill
                   onError={() => setImageFailed(true)}
                   preload={selectedImage === 0}
@@ -136,91 +140,76 @@ export function ProductExperience({ productId }: { productId: string }) {
                   <Package2 className="size-28 text-primary/35" strokeWidth={0.75} />
                 </div>
               )}
+              <FavoriteButton className="absolute right-3 top-3" id={item.id} name={item.name} />
+            </div>
               {item.image_urls.length > 1 && (
-                <div className="absolute inset-x-4 bottom-4 flex justify-center gap-2">
+                <div className="mt-2 flex gap-2 overflow-x-auto py-1" aria-label="Product gallery thumbnails">
                   {item.image_urls.map((url, index) => (
                     <button
                       aria-label={`View product image ${index + 1}`}
                       aria-pressed={selectedImage === index}
-                      className={`size-2.5 rounded-full border border-foreground/30 ${selectedImage === index ? "bg-primary" : "bg-background/80"}`}
+                      className={`relative size-14 shrink-0 overflow-hidden rounded-md border-2 bg-muted ${selectedImage === index ? "border-primary" : "border-border"}`}
                       key={`${url}-${index}`}
                       onClick={() => {
                         setSelectedImage(index);
                         setImageFailed(false);
                       }}
                       type="button"
-                    />
+                    >{productImageSrc(url) && <Image alt="" fill className="object-cover" sizes="56px" src={productImageSrc(url)} unoptimized={!productImageSrc(url).startsWith("/product-images/")} />}</button>
                   ))}
                 </div>
               )}
-            </div>
-            <div className="mt-3 flex items-center justify-between text-xs text-muted-foreground">
-              <span className="inline-flex items-center gap-1.5">
-                <ShieldCheck className="size-3.5 text-primary" />
-                A thoughtful addition to your everyday
-              </span>
-              <span>SKU {item.sku}</span>
-            </div>
           </div>
 
-          <div className="flex flex-col justify-center py-2 lg:py-8">
+          <div className="min-w-0 px-1 py-1">
             {category.data && (
-              <Link className="eyebrow mb-4 hover:underline" href={`/categories/${category.data.id}`}>
+              <Link className="mb-2 inline-block text-xs font-semibold text-primary hover:underline" href={`/categories/${category.data.id}`}>
                 {category.data.name}
               </Link>
             )}
-            <h1 className="font-heading text-4xl leading-[1.06] tracking-[-0.055em] sm:text-5xl">
+            <h1 className="text-2xl font-bold tracking-tight break-words sm:text-3xl lg:text-4xl">
               {item.name}
             </h1>
-            <FavoriteButton id={item.id} name={item.name} />
-            <p className="mt-5 text-2xl font-medium tracking-tight tabular-nums">
-              {formatPrice(item.price)}
-            </p>
-            <div className="my-6 h-px bg-border" />
-            <p className="max-w-xl whitespace-pre-line text-sm leading-7 text-muted-foreground">
-              {item.description || "A considered piece, selected to bring lasting function and quiet character to your everyday."}
-            </p>
-            <div className="mt-7 flex items-center gap-2 text-sm">
+            <div className="my-3"><RatingLabel id={item.id} average={item.rating_average} count={item.rating_count} /></div>
+            <div className="flex flex-wrap items-baseline gap-2">
+              <p className="text-3xl font-bold tracking-tight tabular-nums">{formatPrice(item.price)}</p>
+              {item.compare_at_price && Number(item.compare_at_price) > Number(item.price) && <span className="text-sm text-muted-foreground line-through">{formatPrice(item.compare_at_price)}</span>}
+            </div>
+            <div className="mt-3 flex items-center gap-2 text-sm">
               <StockBadge product={item} />
               {inStock && (
                 <span><strong className="font-medium">{item.stock_quantity}</strong> available</span>
               )}
             </div>
-            {inStock ? (
+            {inStock ? <div className="market-purchase market-purchase-fixed mt-5">
               <Button
-                className="mt-5 h-12 w-full rounded-full sm:w-auto sm:min-w-56"
+                className="h-11 min-w-0 rounded-md px-1 text-xs sm:px-3 sm:text-sm"
                 disabled={atLimit || isAdding}
                 onClick={() => void addToBag()}
               >
-                <Plus className="size-4" />
-                {atLimit ? "All available stock is in your bag" : "Add to your bag"}
+                <ShoppingCart aria-hidden="true" className="size-4" />
+                {atLimit ? "Stock limit reached" : "Add to cart"}
               </Button>
-            ) : (
-              <StockAlertButton className="mt-5 h-12 w-full rounded-full sm:w-auto sm:min-w-56" product={item} />
-            )}
-            <div className="mt-8 grid grid-cols-2 gap-3">
-              <div className="rounded-2xl bg-muted/55 p-4">
-                <p className="text-xs font-medium">Made for everyday</p>
-                <p className="mt-1 text-[11px] leading-5 text-muted-foreground">
-                  Useful forms, chosen to feel right at home.
-                </p>
-              </div>
-              <div className="rounded-2xl bg-muted/55 p-4">
-                <p className="flex items-center gap-1.5 text-xs font-medium">
-                  <Check className="size-3.5 text-primary" /> Stock checked live
-                </p>
-                <p className="mt-1 text-[11px] leading-5 text-muted-foreground">
-                  Availability comes from the current product catalogue.
-                </p>
-              </div>
-            </div>
+              <Button className="market-buy-now h-11 min-w-0 rounded-md px-1 text-xs sm:px-3 sm:text-sm" disabled={isAdding} onClick={() => void addToBag(true)}><Zap aria-hidden="true" className="size-4" /> Buy now</Button>
+            </div> : <StockAlertButton className="mt-5 h-11 w-full rounded-md sm:w-auto" product={item} />}
+            <section className="mt-5 flex gap-3 rounded-md bg-muted p-3" aria-label="Delivery information">
+              <Truck aria-hidden="true" className="mt-0.5 size-5 shrink-0 text-primary" />
+              <div><h2 className="text-sm font-semibold">Delivery</h2><p className="mt-1 text-xs leading-5 text-muted-foreground">Enter your shipping address at checkout. Track the shipment from My Orders once it’s dispatched.</p></div>
+            </section>
+            {item.description && <section className="mt-5 border-t border-border pt-4"><h2 className="mb-1.5 text-base font-bold">Product description</h2><p className="whitespace-pre-line text-sm leading-6 text-muted-foreground">{item.description}</p></section>}
+            <section className="mt-5 border-t border-border pt-4">
+              <h2 className="mb-2 text-base font-bold">Specifications</h2>
+              <dl className="overflow-hidden rounded-md border border-border text-sm">
+                {[["SKU", item.sku], ...Object.entries(item.attributes ?? {})].map(([key, value]) => <div className="grid grid-cols-[minmax(0,0.75fr)_minmax(0,1fr)] gap-2 border-b border-border px-3 py-2 last:border-b-0 even:bg-muted/55" key={key}><dt className="font-medium break-words capitalize">{key.replaceAll("_", " ")}</dt><dd className="break-words text-muted-foreground">{value}</dd></div>)}
+              </dl>
+            </section>
           </div>
         </div>
       </div>
 
       <ProductReviews key={item.id} id={item.id} />
       <FrequentlyBoughtTogether productId={item.id} />
-      <RecommendationShelf mode="similar" productId={item.id} title="Similar pieces" description="Find considered pieces with details and materials in common." />
+      <RecommendationShelf mode="similar" productId={item.id} title="Related products" />
       <RecommendationShelf mode="home" title="You may also like" />
       <RecommendationShelf mode="recently-viewed" />
     </>
