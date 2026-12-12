@@ -14,6 +14,7 @@ import { ApiError, apiFetch, getNotifications, getSearchSuggestions, useCurrentU
 import { WishlistNavigation } from "@/components/wishlist-controls";
 import { useCart } from "@/lib/use-cart";
 import { formatPrice } from "@/lib/format";
+import { productImageSrc } from "@/lib/product-image";
 import { useIsClient } from "@/lib/use-is-client";
 
 type AdminSession =
@@ -251,7 +252,7 @@ function HeaderSearch({ className }: { className?: string }) {
           {suggestions.isError && <p className="px-3 py-2 text-xs text-muted-foreground">Suggestions unavailable. Press Enter to search.</p>}
           {products.map((product, index) => (
             <button aria-selected={active === index} className="flex w-full items-center gap-3 rounded-xl p-2 text-left hover:bg-muted" id={`${listId}-${index}`} key={product.id} onMouseDown={(event) => event.preventDefault()} onClick={() => selectProduct(product)} role="option" type="button">
-              <span className="relative size-11 shrink-0 overflow-hidden rounded-lg bg-muted">{product.image_url ? <Image alt="" className="object-cover" fill sizes="44px" src={product.image_url} unoptimized /> : null}</span>
+              <span className="relative size-11 shrink-0 overflow-hidden rounded-lg bg-muted">{productImageSrc(product.image_url ?? "", product.id) ? <Image alt="" className="object-cover" fill sizes="44px" src={productImageSrc(product.image_url ?? "", product.id)} unoptimized /> : null}</span>
               <span className="min-w-0 flex-1 truncate text-sm">{product.name}</span><span className="text-xs text-muted-foreground">{formatPrice(product.price)}</span>
             </button>
           ))}

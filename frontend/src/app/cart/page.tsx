@@ -13,6 +13,7 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ApiError } from "@/lib/api";
 import { formatPrice } from "@/lib/format";
+import { productImageSrc } from "@/lib/product-image";
 import { useCart } from "@/lib/use-cart";
 
 export default function CartPage() {
@@ -102,13 +103,13 @@ export default function CartPage() {
                   className={`product-art art-${index % 4} relative aspect-square overflow-hidden rounded-2xl`}
                   href={`/products/${product.id}`}
                 >
-                  {product.image_urls[0] ? (
+                  {productImageSrc(product.image_urls[0] ?? "", product.id) ? (
                     <Image
                       alt=""
                       className="object-cover"
                       fill
                       sizes="112px"
-                      src={product.image_urls[0]}
+                      src={productImageSrc(product.image_urls[0] ?? "", product.id)}
                       unoptimized
                     />
                   ) : (

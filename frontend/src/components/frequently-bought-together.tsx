@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ApiError, apiFetch } from "@/lib/api";
 import { formatPrice } from "@/lib/format";
+import { productImageSrc } from "@/lib/product-image";
 import type { Product } from "@/lib/types";
 import { useCart } from "@/lib/use-cart";
 import { useIsClient } from "@/lib/use-is-client";
@@ -68,7 +69,7 @@ export function FrequentlyBoughtTogether({ productId }: { productId: string }) {
           {query.data.items.map(({ product }) => (
             <article className="flex min-w-0 items-center gap-3 rounded-2xl bg-muted/50 p-3" key={product.id}>
               <div className="relative flex size-16 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-background">
-                {product.image_urls[0] ? <Image alt="" className="object-cover" fill sizes="64px" src={product.image_urls[0]} unoptimized /> : <Package2 aria-hidden="true" className="size-7 text-primary/45" />}
+                {productImageSrc(product.image_urls[0] ?? "", product.id) ? <Image alt="" className="object-cover" fill sizes="64px" src={productImageSrc(product.image_urls[0] ?? "", product.id)} unoptimized /> : <Package2 aria-hidden="true" className="size-7 text-primary/45" />}
               </div>
               <div className="min-w-0">
                 <p className="line-clamp-2 text-sm font-medium">{product.name}</p>

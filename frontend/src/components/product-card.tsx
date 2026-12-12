@@ -19,7 +19,7 @@ import type { Product } from "@/lib/types";
 export function ProductCard({ product, index = 0, showActions = true, trackRecommendation = false }: { product: Product; index?: number; showActions?: boolean; trackRecommendation?: boolean }) {
   const [imageFailed, setImageFailed] = useState(false);
   const { addItem, isAdding, items } = useCart();
-  const imageUrl = productImageSrc(product.image_urls[0] ?? "");
+  const imageUrl = productImageSrc(product.image_urls[0] ?? "", product.id);
   const stockStatus = getStockStatus(product);
   const inStock = stockStatus !== "out_of_stock";
   const atLimit = (items.find((line) => line.product.id === product.id)?.quantity ?? 0) >= product.stock_quantity;

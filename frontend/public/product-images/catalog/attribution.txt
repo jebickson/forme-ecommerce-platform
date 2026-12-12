@@ -1,0 +1,44 @@
+Original AI-generated product illustrations
+Source: Built-in OpenAI ImageGen
+Terms: https://openai.com/policies/terms-of-use/
+
+The images illustrate catalog descriptions. They were not photographed from physical inventory.
+
+Prompt template: Photorealistic square storefront product shot. Depict the product name and description below. Show the complete object against an off-white studio background with diffuse daylight, realistic materials, no overlay text, logos or watermarks.
+
+1. forme-brass-bookmark.webp | Forme Brass Bookmark | A slim solid-brass bookmark that develops a warm patina with everyday use.
+2. field-notes-desk-pad.webp | Field Notes Desk Pad | A tear-off desk pad with a weekly overview, recycled paper, and a sturdy backing.
+3. cedar-weekly-planner.webp | Cedar Weekly Planner | An undated weekly planner with room for priorities, notes, and small plans.
+4. orin-travel-pouch.webp | Orin Travel Pouch | A padded zip pouch with a water-resistant lining for small essentials on the move.
+5. onyx-acacia-serving-board.webp | Onyx Acacia Serving Board | A responsibly sourced acacia board with a generous handle and food-safe finish.
+6. amara-ceramic-bud-vase.webp | Amara Ceramic Bud Vase | A petite matte-glazed vase for a single stem, fresh cutting, or a quiet shelf.
+7. arlo-cast-iron-saucepan.webp | Arlo Cast-Iron Saucepan | A compact enameled cast-iron saucepan designed for slow sauces and everyday sides.
+8. taro-writing-desk.webp | Taro Writing Desk | A clean-lined writing desk with a generous worktop, rounded edges, and two drawers.
+9. terra-ceramic-mug-pair.webp | Terra Ceramic Mug Pair | Two comfortable, kiln-fired stoneware mugs with a speckled reactive glaze.
+10. solstice-arch-art-print.webp | Solstice Arch Art Print | A calming, archival-quality art print on heavyweight uncoated paper.
+11. alba-minimal-wristwatch.webp | Alba Minimal Wristwatch | A clean analogue watch with a slim case, quiet dial, and interchangeable strap.
+12. ciela-compact-umbrella.webp | Ciela Compact Umbrella | A lightweight folding umbrella with a wind-resistant frame and a recycled-fabric canopy.
+13. pebble-stoneware-catchall.webp | Pebble Stoneware Catchall | A small hand-finished bowl for keys, jewellery, and everyday pocket finds.
+14. cove-rattan-pendant.webp | Cove Rattan Pendant | A woven rattan pendant that brings natural texture and patterned light to a room.
+15. nila-oak-lounge-chair.webp | Nila Oak Lounge Chair | A low, solid-oak lounge chair with a gently curved back and a natural oil finish.
+16. kavi-brass-coffee-dripper.webp | Kavi Brass Coffee Dripper | A reusable pour-over dripper with a fine mesh filter and a warm brass finish.
+17. leni-linen-table-runner.webp | Leni Linen Table Runner | A washed-linen runner with a relaxed drape, finished edges, and easy-care weave.
+18. rowan-stoneware-dinner-set.webp | Rowan Stoneware Dinner Set | A four-piece place setting with a dinner plate, side plate, bowl, and mug.
+19. sora-stoneware-table-vase.webp | Sora Stoneware Table Vase | A softly textured stoneware vase with a rounded profile and a neutral satin glaze.
+20. studio-no-04-sketchbook.webp | Studio No. 04 Sketchbook | A sturdy A5 sketchbook with heavyweight blank pages for drawing and studies.
+21. arlo-leather-card-case.webp | Arlo Leather Card Case | A slim, responsibly sourced leather card case with four pockets and a soft edge finish.
+22. halo-ceramic-bedside-lamp.webp | Halo Ceramic Bedside Lamp | A hand-finished ceramic base and cotton shade made for a softer bedside light.
+23. noor-brass-reading-lamp.webp | Noor Brass Reading Lamp | An adjustable task lamp with a quiet brass finish and a focused, easy-on-the-eyes beam.
+24. aster-opal-table-lamp.webp | Aster Opal Table Lamp | A softly diffused opal-glass globe on a weighted brushed-brass base.
+25. mira-round-side-table.webp | Mira Round Side Table | A sturdy round side table in warm mango wood, sized for a favourite book and a cup.
+26. tierra-textured-planter.webp | Tierra Textured Planter | A durable indoor planter with a tactile finish and a removable drainage tray.
+27. cove-canvas-market-bag.webp | Cove Canvas Market Bag | A roomy, foldable market bag with reinforced handles and a natural cotton feel.
+28. mira-woven-cushion-cover.webp | Mira Woven Cushion Cover | A breathable cotton cushion cover with a subtle woven pattern and concealed zip.
+29. sora-linen-journal.webp | Sora Linen Journal | A lay-flat, thread-bound journal with a tactile linen cover and 160 ruled pages.
+30. kumo-dot-grid-notebook-set.webp | Kumo Dot Grid Notebook Set | A pair of soft-cover dot-grid notebooks with smooth, fountain-pen-friendly paper.
+31. arlo-two-seat-sofa.webp | Arlo Two-Seat Sofa | A compact two-seat sofa with a softly textured, removable cotton-blend cover.
+32. eden-cane-accent-bench.webp | Eden Cane Accent Bench | A versatile entryway bench pairing a smooth ash frame with hand-woven cane.
+33. nami-everyday-tote.webp | Nami Everyday Tote | A structured everyday tote in durable cotton canvas with an inside slip pocket.
+34. solis-linen-pendant.webp | Solis Linen Pendant | A gently tapered linen shade that casts a warm, even glow over a dining table.
+35. kora-upholstered-dining-chair.webp | Kora Upholstered Dining Chair | A supportive dining chair with a solid beech frame and a durable woven seat.
+36. luma-sculptural-floor-lamp.webp | Luma Sculptural Floor Lamp | A slim floor lamp with a curved stem, stable weighted base, and linen drum shade.

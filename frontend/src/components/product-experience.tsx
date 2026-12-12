@@ -94,7 +94,7 @@ export function ProductExperience({ productId }: { productId: string }) {
   }
 
   const item = product.data;
-  const imageUrl = productImageSrc(item.image_urls[selectedImage] ?? "");
+  const imageUrl = productImageSrc(item.image_urls[selectedImage] ?? "", item.id);
   const inStock = getStockStatus(item) !== "out_of_stock";
   const inBag = items.find((line) => line.product.id === item.id)?.quantity ?? 0;
   const atLimit = inBag >= item.stock_quantity;
@@ -155,7 +155,7 @@ export function ProductExperience({ productId }: { productId: string }) {
                         setImageFailed(false);
                       }}
                       type="button"
-                    >{productImageSrc(url) && <Image alt="" fill className="object-cover" sizes="56px" src={productImageSrc(url)} unoptimized={!productImageSrc(url).startsWith("/product-images/")} />}</button>
+                    >{productImageSrc(url, item.id) && <Image alt="" fill className="object-cover" sizes="56px" src={productImageSrc(url, item.id)} unoptimized={!productImageSrc(url, item.id).startsWith("/product-images/")} />}</button>
                   ))}
                 </div>
               )}
