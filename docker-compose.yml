@@ -156,7 +156,7 @@ services:
   # ─── RabbitMQ ────────────────────────────────────────────
 
   rabbitmq:
-    image: rabbitmq:3.13-management-alpine
+    image: rabbitmq:4.2-management-alpine
     environment:
       RABBITMQ_APP_USER: ${RABBITMQ_APP_USER:-forme}
       RABBITMQ_APP_PASSWORD: ${RABBITMQ_APP_PASSWORD:-${RABBITMQ_PASSWORD:-guest}}
